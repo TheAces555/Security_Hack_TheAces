@@ -11,6 +11,9 @@ const Env = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20, "SUPABASE_SERVICE_ROLE_KEY is missing (see .env.example)"),
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-5"),
+  // Set once the Colab AI engine is ported into server/src/ai/gemini.ts. Until then the
+  // deterministic fallback runs, so the rest of the app never depends on this being set.
+  GEMINI_API_KEY: z.string().optional().default(""),
   PORT: z.coerce.number().int().positive().default(4000),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
 });
