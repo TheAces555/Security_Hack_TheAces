@@ -3,6 +3,7 @@
 import type { IncidentDetailsResponse, IncidentStatus, Priority, ResourceSuggestion, ServiceStatus, TaskStatus } from "@ccc/shared";
 import { toast } from "../../app/toast.tsx";
 import { api, ApiError } from "../../lib/api.ts";
+import { expectOwnChange } from "../status/notifications/ownChanges.ts";
 
 const id = (s: string) => encodeURIComponent(s);
 
@@ -20,7 +21,10 @@ export async function run(action: () => Promise<unknown>, success?: string): Pro
 
 export const handlingApi = {
   details: (incidentId: string) => api.get<IncidentDetailsResponse>(`/incidents/${id(incidentId)}/details`),
-  setStatus: (incidentId: string, status: IncidentStatus, note?: string) => api.post(`/incidents/${id(incidentId)}/status`, { status, note }),
+  setStatus: (incidentId: string, status: IncidentStatus, note?: string) => {
+    expectOwnChange(incidentId);
+    return api.post(`/incidents/${id(incidentId)}/status`, { status, note });
+  },
   setOwner: (incidentId: string, userId: string | null) => api.post(`/incidents/${id(incidentId)}/owner`, { userId }),
   addNote: (incidentId: string, text: string) => api.post(`/incidents/${id(incidentId)}/note`, { text }),
   addTask: (input: { incidentId: string; titleHe: string; priority: Priority; assignedResourceId?: string; dueAt?: string }) => api.post("/tasks", input),

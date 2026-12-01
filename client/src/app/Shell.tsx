@@ -3,6 +3,7 @@ import { LogOut } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLE_HE, riskLevel } from "@ccc/shared";
+import { LiveBanners } from "../features/status/notifications/LiveBanners.tsx";
 import { Num, formatTime } from "../lib/format.tsx";
 import { useAuth } from "./auth.ts";
 import { useCityStore } from "./store.ts";
@@ -135,6 +136,7 @@ export function Shell() {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
+      {city && <LiveBanners />}
       <ToastContainer />
     </div>
   );

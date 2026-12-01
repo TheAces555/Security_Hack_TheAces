@@ -6,6 +6,7 @@ import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview, 
 import { computeSummary } from '../utils/summary';
 import type { EventStatus, NewEventInput } from '../types';
 import { parseLocalDateTime } from '../utils/validation';
+import { expectOwnChange } from '../notifications/ownChanges';
 
 export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
 
@@ -40,6 +41,7 @@ export function useStatusData() {
   }, [city, incidents, reports, serviceNodes, resources, tasks, briefings]);
 
   const updateEventStatus = useCallback(async (id: string, next: EventStatus) => {
+    expectOwnChange(id);
     await api.post(`/incidents/${encodeURIComponent(id)}/status`, { status: STATUS_TO_DB[next] });
   }, []);
 
