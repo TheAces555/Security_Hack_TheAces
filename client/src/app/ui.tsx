@@ -98,7 +98,7 @@ export function PageHeader({ title, owner, children }: { title: string; owner?: 
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-xl font-semibold text-ink">{title}</h1>
-        {owner && <p className="mt-0.5 text-xs text-ink-3">תצוגה זמנית מנתוני הדמו. את המסך המלא בונה {owner}</p>}
+        {owner && <p className="mt-0.5 text-xs text-ink-3">מסך בסיסי שמציג את נתוני העיר מהמערכת. את המסך המלא בונה {owner}</p>}
       </div>
       {children}
     </div>
