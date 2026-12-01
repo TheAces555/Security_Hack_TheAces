@@ -13,7 +13,9 @@
     "test": "npm test --workspaces --if-present",
     "build": "npm run build -w client",
     "wipe": "npm run wipe -w server --",
-    "create-admin": "npm run create-admin -w server --"
+    "create-admin": "npm run create-admin -w server --",
+    "predev": "node tools/doctor.mjs",
+    "doctor": "node tools/doctor.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7",

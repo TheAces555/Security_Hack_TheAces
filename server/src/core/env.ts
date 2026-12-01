@@ -1,4 +1,8 @@
 import { z } from "zod";
+// Shared loader (also used by Vite and npm run doctor): finds .env and accepts older variable names.
+import { loadEnv } from "../../../tools/env.mjs";
+
+loadEnv();
 
 /** Validated server configuration. Fails fast with a readable message when .env is incomplete. */
 const Env = z.object({
