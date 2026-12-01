@@ -129,3 +129,24 @@ export interface AgencyReportSubmission {
     reportedSeverity: 1 | 2 | 3 | 4 | 5;
   };
 }
+
+// ---------------------------------------------------------------------------
+// Incident handling (/api/incidents/*, /api/resources/suggest), Team B
+// ---------------------------------------------------------------------------
+
+/** GET /api/incidents/:id/details: what the browser cannot read under RLS (other users' names). */
+export interface IncidentDetailsResponse {
+  owner: { userId: string; fullName: string } | null;
+  /** City users who may own an incident. */
+  cityUsers: { userId: string; fullName: string; role: "city_commander" | "city_operator" }[];
+}
+
+/** GET /api/resources/suggest?taskId=: available resources, best fit first. */
+export interface ResourceSuggestion {
+  resourceId: string;
+  nameHe: string;
+  type: import("./types.ts").ResourceType;
+  /** Higher is better: fits the incident domain (+2), not busy on another open task (+1). */
+  score: number;
+  reasonHe: string;
+}
