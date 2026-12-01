@@ -101,3 +101,31 @@ export interface IssuedKeyResponse {
   key: AdminApiKey;
   plaintext: string;
 }
+
+// ---------------------------------------------------------------------------
+// Agency reporting (Team A routes)
+// ---------------------------------------------------------------------------
+
+/** GET /api/v1/cities: a city the calling agency may report to. */
+export interface AgencyCityOption {
+  cityCode: string;
+  nameHe: string;
+  center: { lat: number; lng: number; zoom: number };
+  services: { key: string; nameHe: string; type: import("./types.ts").ServiceNodeType }[];
+}
+
+/** POST /api/v1/reports body. `report` is validated by the server (ingestPayloadSchema). */
+export interface AgencyReportSubmission {
+  cityCode: string;
+  report: {
+    occurredAt: string;
+    domain: import("./types.ts").Domain;
+    titleHe: string;
+    descriptionHe?: string;
+    lat?: number;
+    lng?: number;
+    areaName?: string;
+    affectedAssetKeys?: string[];
+    reportedSeverity: 1 | 2 | 3 | 4 | 5;
+  };
+}

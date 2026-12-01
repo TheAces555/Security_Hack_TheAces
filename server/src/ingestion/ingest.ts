@@ -51,7 +51,9 @@ export const ingestPayloadSchema = z
   .strict()
   .refine((p) => Object.keys(p.claims ?? {}).length <= 30, { message: "Too many claims", path: ["claims"] });
 
-const CHANNEL: Record<IngestIdentity["kind"], SourceChannel> = { agency: "API", city: "MANUAL", simulator: "SIMULATOR" };
+/** Agency users submit through the portal; API keys are machine submissions. */
+const channelOf = (identity: IngestIdentity): SourceChannel =>
+  identity.kind === "agency" ? (identity.agency.via === "user" ? "PORTAL" : "API") : identity.kind === "city" ? "MANUAL" : "SIMULATOR";
 
 /** One message for unknown city and missing access, so codes cannot be probed. */
 const noAccess = () => new HttpError(403, "CITY_NOT_AUTHORIZED", "This agency may not report to that city");
@@ -103,7 +105,7 @@ export async function ingestReport(identity: IngestIdentity, cityCode: string, r
         city_id: cityId,
         agency_id: agencyId,
         submitted_by: identity.kind === "city" ? identity.city.userId : identity.kind === "agency" ? (identity.agency.userId ?? null) : null,
-        source_channel: CHANNEL[identity.kind],
+        source_channel: channelOf(identity),
         occurred_at: payload.occurredAt,
         domain: payload.domain,
         title_he: payload.titleHe,
@@ -130,7 +132,7 @@ export async function ingestReport(identity: IngestIdentity, cityCode: string, r
     cityCode: identity.kind === "city" ? identity.city.cityCode : cityCode,
     cityId,
     success: true,
-    details: { reportId: report.id, channel: CHANNEL[identity.kind] },
+    details: { reportId: report.id, channel: channelOf(identity) },
   });
   await addTimeline(cityId, { kind: "REPORT", textHe: `התקבל דיווח: ${payload.titleHe}`, refId: report.id });
   await processReport(cityId, report.id);

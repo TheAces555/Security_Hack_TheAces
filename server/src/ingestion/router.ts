@@ -1,10 +1,12 @@
 /**
  * OWNER: Team A. Mounted at /api. Routes: /v1/reports, /v1/cities/:cityCode/verify,
  * /reports/manual, /reports/:id/seen, /services/options. (/sim/* not built yet.)
+ * GET /v1/cities lists the cities an agency may report to (for the agency portal form).
  * Agency routes: requireAgency + agencyRateLimit, and audit every submission.
  */
 import { Router } from "express";
 import { z } from "zod";
+import type { AgencyCityOption } from "@ccc/shared";
 import { agencyMayAccessCity, requireAgency, requireCityUser } from "../core/auth.ts";
 import { db, must } from "../core/db.ts";
 import { asyncRoute, notFound, validate } from "../core/errors.ts";
@@ -25,6 +27,36 @@ ingestionRouter.post(
     const body = validate(agencySubmission, req.body);
     const result = await ingestReport({ kind: "agency", agency: req.agency! }, body.cityCode, body.report);
     res.status(201).json(result);
+  }),
+);
+
+/**
+ * Cities this agency may report to, with what the report form needs: map centre and the city's
+ * service nodes. Only authorised cities are returned.
+ */
+ingestionRouter.get(
+  "/v1/cities",
+  requireAgency,
+  agencyRateLimit,
+  asyncRoute(async (req, res) => {
+    const access = must(await db().from("agency_city_access").select("city_id").eq("agency_id", req.agency!.agencyId), "agency cities") as { city_id: string }[];
+    const ids = access.map((a) => a.city_id);
+    if (ids.length === 0) {
+      res.json([]);
+      return;
+    }
+    const [cities, nodes] = await Promise.all([
+      db().from("cities").select("id, city_code, name_he, center_lat, center_lng, default_zoom").in("id", ids).order("city_code"),
+      db().from("service_nodes").select("city_id, key, name_he, type").in("city_id", ids).order("name_he"),
+    ]);
+    if (cities.error || nodes.error) throw new Error(cities.error?.message ?? nodes.error?.message);
+    const body: AgencyCityOption[] = (cities.data ?? []).map((c) => ({
+      cityCode: c.city_code,
+      nameHe: c.name_he,
+      center: { lat: c.center_lat, lng: c.center_lng, zoom: c.default_zoom },
+      services: (nodes.data ?? []).filter((n) => n.city_id === c.id).map((n) => ({ key: n.key, nameHe: n.name_he, type: n.type })),
+    }));
+    res.json(body);
   }),
 );
 

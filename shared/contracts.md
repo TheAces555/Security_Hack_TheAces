@@ -12,7 +12,7 @@ If a contract must change, update this file **in the same commit** and tell all 
 - `ingestReport(identity, cityCode, payload): Promise<{reportId}>` – `server/src/ingestion/ingest.ts`, owned by Team A. Used by the API, portal, manual form and simulator. Calls `processReport`.
 
 **REST routes (prefix `/api`)**
-- Team A: `POST /v1/reports` (agency), `GET /v1/cities/:cityCode/verify` (agency), `POST /reports/manual` (city user), `POST /reports/:id/seen`, `GET /services/options` (service nodes for dropdowns), `/sim/*`.
+- Team A: `POST /v1/reports` (agency; body `{ cityCode, report }`, channel PORTAL for agency users, API for keys), `GET /v1/cities` (agency: authorised cities with map centre and services), `GET /v1/cities/:cityCode/verify` (agency), `POST /reports/manual` (city user), `POST /reports/:id/seen`, `GET /services/options` (service nodes for dropdowns), `/sim/*`.
 - Team B: `GET /incidents/:id/details`, `POST /incidents/:id/status`, `POST /incidents/:id/owner`, `POST /incidents/:id/note`, `POST /tasks`, `POST /tasks/:id/assign`, `POST /tasks/:id/status`, `POST /contradictions/:id/resolve`, `POST /services/:key/status`, `GET /resources/suggest?taskId=`.
 - Team C: `GET /assessment/summary`, `GET /assessment/analytics`, `POST /briefing`, `POST /decision` (commander only; creates tasks via `createTask`).
 - Every route derives `city_id` from the authenticated identity – never from the body (the only exception is `cityCode` in agency ingestion, which is then checked against `agency_city_access`).
