@@ -3,7 +3,6 @@
  *
  *   npx tsx --env-file=../.env src/data/seedCity.ts --all                 # dry run: what would change
  *   npx tsx --env-file=../.env src/data/seedCity.ts --city 0000000001 --apply
- *   npx tsx --env-file=../.env src/data/seedCity.ts --all --population 200000 --apply
  *
  * Safe to re-run: services are upserted on (city_id, key) and keep their current status;
  * resources are added only when the city has no resource with that name.
@@ -26,7 +25,7 @@ export interface SeedResult {
   resourcesAdded: number;
 }
 
-export async function seedCity(city: CityRow, opts: { population: number; apply: boolean }): Promise<SeedResult> {
+export async function seedCity(city: CityRow, opts: { apply: boolean }): Promise<SeedResult> {
   const existing = must(await db().from("service_nodes").select("key").eq("city_id", city.id), "seed: existing nodes") as { key: string }[];
   const have = new Set(existing.map((n) => n.key));
   const existingRes = must(await db().from("resources").select("name_he").eq("city_id", city.id), "seed: existing resources") as { name_he: string }[];
@@ -38,10 +37,11 @@ export async function seedCity(city: CityRow, opts: { population: number; apply:
     name_he: s.nameHe,
     type: s.type,
     criticality: s.criticality,
-    population_served: Math.round(opts.population * s.share),
+    // Unknown until the city provides them; never invented.
+    population_served: 0,
     depends_on: s.dependsOn,
-    backup_type: s.backupType ?? null,
-    backup_minutes_remaining: s.backupMinutes ?? null,
+    backup_type: null,
+    backup_minutes_remaining: null,
     lat: city.center_lat + s.dLat,
     lng: city.center_lng + s.dLng,
   }));
@@ -61,10 +61,9 @@ async function main() {
   const apply = args.includes("--apply");
   const all = args.includes("--all");
   const code = args[args.indexOf("--city") + 1];
-  const population = Number(args[args.indexOf("--population") + 1]) || 200_000;
 
   if (!all && !(args.includes("--city") && code && CITY_CODE_PATTERN.test(code))) {
-    console.error("Usage: seedCity.ts (--all | --city <10-digit code>) [--population N] [--apply]");
+    console.error("Usage: seedCity.ts (--all | --city <10-digit code>) [--apply]");
     process.exit(1);
   }
 
@@ -78,7 +77,7 @@ async function main() {
 
   console.log(apply ? "Applying:" : "Dry run (add --apply to write):");
   for (const c of cities) {
-    const r = await seedCity(c, { population, apply });
+    const r = await seedCity(c, { apply });
     console.log(`  ${c.city_code} ${c.name_he}: +${r.servicesAdded} services (${r.servicesUpdated} updated), +${r.resourcesAdded} resources`);
   }
 }

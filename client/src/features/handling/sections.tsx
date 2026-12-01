@@ -18,7 +18,7 @@ import {
 } from "@ccc/shared";
 import { useCityStore } from "../../app/store.ts";
 import { Button, EmptyState, Panel, ServiceStatusMark } from "../../app/ui.tsx";
-import { Num, formatDateTime, formatNumber, formatTime } from "../../lib/format.tsx";
+import { Num, formatDateTime, formatTime } from "../../lib/format.tsx";
 import { handlingApi, run } from "./actions.ts";
 import { field } from "./styles.ts";
 
@@ -58,22 +58,6 @@ export function ServiceImpactPanel({ incident }: { incident: Incident }) {
               <li key={n.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">{n.name_he}</p>
-                  <p className="mt-0.5 flex flex-wrap gap-x-4 text-xs text-ink-3">
-                    <span>
-                      משרת <Num>{formatNumber(n.population_served)}</Num> תושבים
-                    </span>
-                    {n.backup_type && (
-                      <span>
-                        גיבוי: {n.backup_type}
-                        {n.backup_minutes_remaining != null && (
-                          <>
-                            {" "}
-                            · נותרו <Num>{n.backup_minutes_remaining}</Num> דק׳
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </p>
                   {dependents.length > 0 && <p className="mt-0.5 text-xs text-ink-2">תלויים בו: {dependents.map((d) => d.name_he).join(", ")}</p>}
                   {n.depends_on.length > 0 && <p className="mt-0.5 text-xs text-ink-3">תלוי ב: {n.depends_on.map(nameOf).join(", ")}</p>}
                 </div>

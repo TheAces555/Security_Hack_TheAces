@@ -16,6 +16,7 @@ import { Button, RiskScore } from "../../app/ui.tsx";
 import { formatDateTime } from "../../lib/format.tsx";
 import { handlingApi, run } from "./actions.ts";
 import { ReportsPanel, ServiceImpactPanel, TasksPanel, TimelinePanel } from "./sections.tsx";
+import { IncidentLocationPanel } from "./IncidentLocation.tsx";
 import { field } from "./styles.ts";
 
 /** Window 2 ("/incident/:id"): everything needed to handle one incident. */
@@ -127,6 +128,7 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
           <TasksPanel incident={incident} />
         </div>
         <div className="flex min-w-0 flex-col gap-5">
+          <IncidentLocationPanel incident={incident} />
           <ReportsPanel incident={incident} />
           <TimelinePanel incident={incident} />
         </div>
