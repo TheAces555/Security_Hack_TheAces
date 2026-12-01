@@ -25,20 +25,9 @@ export interface CrisisEvent {
   resolvedAt: string | null; // ISO
   updatedAt: string; // ISO
   linkedReportIds: string[];
-}
-
-export interface IncomingReport {
-  id: string;
-  ref: string;
-  cityCode: string;
-  sourceDeptCode: string; // who sent it
-  sourceLabel: string; // "מוקד 102 / צוות שטח 7"
-  text: string;
-  severity: Severity;
-  receivedAt: string; // ISO
-  linkedEventId?: string;
-  /** The city has already seen this report (reports.seen_by_city). */
-  seen?: boolean;
+  /** External reports of this incident that nobody in the city has opened yet. */
+  hasUnseen: boolean;
+  unseenReportIds: string[];
 }
 
 export interface NewEventInput {

@@ -11,6 +11,7 @@
  * Not shown: the first snapshot, reconnect snapshots, and the user's own changes (they get their own toast).
  */
 import { INCIDENT_STATUS_HE, riskLevel, type Incident, type Report } from "@ccc/shared";
+import { newIncidentHeading } from "./critical.ts";
 
 export type BannerTone = "critical" | "warning" | "info" | "good";
 
@@ -113,10 +114,12 @@ export function resolvePending(state: { incidents: Incident[]; reports: Report[]
     const openedExternally = linked.some(isExternal) || (linked.length === 0 && pendingReports.some((r) => !r.incident_id));
     if (!openedExternally) continue;
     announced.add(id);
+    // Critical incidents are shown by the blocking window (critical.ts), not by a banner.
+    if (i.status !== "RESOLVED" && riskLevel(i.risk_score) === "critical") continue;
     banners.push({
       id: `new:${id}`,
       tone: toneFor(i.risk_score),
-      heading: "אירוע חדש מגוף חיצוני",
+      heading: newIncidentHeading(i),
       title: i.title_he,
       detail: i.affected_service_keys.length ? `${i.affected_service_keys.length} שירותים מושפעים` : undefined,
       incidentId: id,
@@ -129,6 +132,7 @@ export function resolvePending(state: { incidents: Incident[]; reports: Report[]
     if (i) {
       if (announced.has(i.id)) continue;
       announced.add(i.id);
+      if (i.status !== "RESOLVED" && riskLevel(i.risk_score) === "critical") continue;
       banners.push({ id: `report:${r.id}`, tone: toneFor(i.risk_score), heading: "עדכון חדש לאירוע", title: i.title_he, detail: `דיווח מגוף חיצוני: ${r.title_he}`, incidentId: i.id });
     } else {
       banners.push({ id: `report:${r.id}`, tone: r.reported_severity >= 4 ? "warning" : "info", heading: "דיווח חדש מגוף חיצוני", title: r.title_he });
@@ -141,5 +145,5 @@ export function resolvePending(state: { incidents: Incident[]; reports: Report[]
 export function collapseBurst(banners: Banner[]): Banner[] {
   if (banners.length <= MAX_BANNERS_PER_BURST) return banners;
   const worst: BannerTone = banners.some((b) => b.tone === "critical") ? "critical" : banners.some((b) => b.tone === "warning") ? "warning" : "info";
-  return [{ id: `burst:${banners.map((b) => b.id).join(",")}`, tone: worst, heading: `${banners.length} עדכונים חדשים`, title: "התקבלו כמה עדכונים בבת אחת", detail: "הפרטים בעדכונים הנכנסים במסך סטטוס האירועים" }];
+  return [{ id: `burst:${banners.map((b) => b.id).join(",")}`, tone: worst, heading: `${banners.length} עדכונים חדשים`, title: "התקבלו כמה עדכונים בבת אחת", detail: "הפרטים בטבלת האירועים הפעילים" }];
 }

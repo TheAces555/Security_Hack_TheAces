@@ -1,11 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { TriangleExclamationPoint } from 'lucide-react';
 import { useOpenIncident } from '../../../app/nav';
 import { useCityStore } from '../../../app/store';
 import { ApiError } from '../../../lib/api';
 import { CARD, STATUS_META } from '../constants';
 import '../status.css';
-import { useFoldState } from '../hooks/useFoldState';
 import { useNow } from '../hooks/useNow';
 import { useStatusData, type NewEventValues } from '../hooks/useStatusData';
 import { StatusMap } from '../StatusMap';
@@ -13,7 +12,7 @@ import type { CrisisEvent, EventStatus } from '../types';
 import { AddEventModal } from './AddEventModal';
 import { AiInsights } from './AiInsights';
 import { EventsTable } from './EventsTable';
-import { IncomingFeed } from './IncomingFeed';
+import { ResolveDialog } from './ResolveDialog';
 import { StatCards } from './StatCards';
 import { StatusHeader } from './StatusHeader';
 import { SummaryCards } from './SummaryCards';
@@ -39,14 +38,13 @@ function StatusScreen() {
   const openIncident = useOpenIncident();
   const [modalOpen, setModalOpen] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-  const feedHeadingRef = useRef<HTMLHeadingElement>(null);
-  const feedFold = useFoldState('feed');
+  const [closing, setClosing] = useState<CrisisEvent | null>(null);
 
-  const handleStatusChange = useCallback(
-    async (id: string, status: EventStatus) => {
+  const applyStatus = useCallback(
+    async (id: string, status: EventStatus, note?: string) => {
       setPending((p) => new Set(p).add(id));
       try {
-        await data.updateEventStatus(id, status);
+        await data.updateEventStatus(id, status, note);
         toast.show('סטטוס האירוע עודכן', { detail: STATUS_META[status].label });
       } catch (e) {
         toast.show('עדכון הסטטוס נכשל', { tone: 'error', detail: errorDetail(e) });
@@ -59,6 +57,15 @@ function StatusScreen() {
       }
     },
     [data, toast],
+  );
+
+  /** "טופל" needs a closing note first. */
+  const handleStatusChange = useCallback(
+    (id: string, status: EventStatus) => {
+      if (status === 'resolved') setClosing(data.events.find((e) => e.id === id) ?? null);
+      else void applyStatus(id, status);
+    },
+    [applyStatus, data.events],
   );
 
   const handleCreate = useCallback(
@@ -74,21 +81,23 @@ function StatusScreen() {
     [data, toast],
   );
 
-  const unseen = useMemo(() => data.reports.filter((r) => !r.seen), [data.reports]);
+  // The table holds only what still needs attention; resolved incidents stay in the counters.
+  const activeEvents = useMemo(() => data.events.filter((e) => e.status !== 'resolved'), [data.events]);
 
-  const handleNotifications = () => {
-    feedFold.setFolded(false);
-    feedHeadingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    feedHeadingRef.current?.focus({ preventScroll: true });
-    if (unseen.length) void data.markSeen(unseen.map((r) => r.id)).catch(() => undefined);
-  };
+  const handleOpen = useCallback(
+    (e: CrisisEvent) => {
+      if (e.hasUnseen) void data.markSeen(e.unseenReportIds).catch(() => undefined);
+      openIncident(e.id);
+    },
+    [data, openIncident],
+  );
 
   const openIncidents = useMemo(() => incidents.filter((i) => i.status !== 'RESOLVED'), [incidents]);
 
   return (
     <div dir="rtl" lang="he" className="status-root bg-paper text-ink">
       <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-5 sm:px-6 lg:px-8" aria-busy={data.loading}>
-        <StatusHeader unreadCount={unseen.length} onNotifications={handleNotifications} onAddEvent={() => setModalOpen(true)} />
+        <StatusHeader onAddEvent={() => setModalOpen(true)} />
 
         {data.error ? (
           <div role="alert" className="flex items-center gap-3 rounded-2xl border border-ember/40 bg-ember-soft p-4 text-ember-ink">
@@ -103,23 +112,13 @@ function StatusScreen() {
             {data.overview.aiInsights && <AiInsights insights={data.overview.aiInsights} now={now} />}
             <StatCards overview={data.overview} />
 
-            <div className="grid items-start gap-4 min-[1380px]:grid-cols-[minmax(0,1fr)_minmax(320px,370px)]">
-              <EventsTable
-                events={data.events}
-                now={now}
-                pendingIds={pending}
-                onStatusChange={handleStatusChange}
-                onOpenDetails={(e: CrisisEvent) => openIncident(e.id)}
-              />
-              <IncomingFeed
-                ref={feedHeadingRef}
-                reports={data.reports}
-                events={data.events}
-                now={now}
-                folded={feedFold.folded}
-                onToggleFold={feedFold.toggle}
-              />
-            </div>
+            <EventsTable
+              events={activeEvents}
+              now={now}
+              pendingIds={pending}
+              onStatusChange={handleStatusChange}
+              onOpenDetails={handleOpen}
+            />
 
             <section aria-labelledby="map-title" className={`overflow-hidden ${CARD}`}>
               <h2 id="map-title" className="px-5 py-3 text-sm font-medium text-ink">
@@ -133,6 +132,17 @@ function StatusScreen() {
           </>
         )}
       </div>
+
+      {closing && (
+        <ResolveDialog
+          event={closing}
+          onCancel={() => setClosing(null)}
+          onConfirm={(note) => {
+            void applyStatus(closing.id, 'resolved', note);
+            setClosing(null);
+          }}
+        />
+      )}
 
       {modalOpen && (
         <AddEventModal serviceOptions={data.serviceOptions} onClose={() => setModalOpen(false)} onSubmit={handleCreate} />

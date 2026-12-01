@@ -8,13 +8,19 @@ const now = new Date(2026, 11, 1, 15, 0); // local time
 const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
 const ev = (createdAt: string, status: CrisisEvent["status"], resolvedAt: string | null = null): CrisisEvent => ({
   id: createdAt + status, ref: "x", cityCode: "0000000001", title: "t", category: "c", severity: "critical", status,
-  deptCode: null, location: "", createdAt, resolvedAt, updatedAt: createdAt, linkedReportIds: [],
+  deptCode: null, location: "", createdAt, resolvedAt, updatedAt: createdAt, linkedReportIds: [], hasUnseen: false, unseenReportIds: [],
 });
 
 describe("today's total", () => {
   it("counts only incidents received since 00:00, while status cards count all", () => {
     const s = computeSummary([ev(at(1, 0, 0), "received"), ev(at(1, 9), "resolved", at(1, 10)), ev(new Date(2026, 10, 30, 23, 59).toISOString(), "received")], now);
     expect(s).toEqual({ total: 2, critical: 2, inProgress: 0, received: 2, resolved: 1 });
+  });
+});
+
+describe("status cards", () => {
+  it("count contained (בבקרה) incidents as in progress", () => {
+    expect(computeSummary([ev(at(1, 9), "monitoring"), ev(at(1, 10), "in_progress")], now).inProgress).toBe(2);
   });
 });
 

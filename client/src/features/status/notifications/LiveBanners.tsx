@@ -14,7 +14,8 @@ import { isOwnChange } from "./ownChanges.ts";
 
 /** Wait for the report↔incident link to arrive before deciding what a new row means. */
 const SETTLE_MS = 1200;
-const SHOW_MS: Record<BannerTone, number> = { critical: 10_000, warning: 8000, info: 6000, good: 6000 };
+/** null: stays until closed. Critical new incidents also get the blocking CriticalAlertDialog. */
+const SHOW_MS: Record<BannerTone, number | null> = { critical: null, warning: null, info: 8000, good: 6000 };
 const LEAVE_MS = 200;
 const MAX_ON_SCREEN = 3;
 
@@ -101,8 +102,9 @@ function BannerCard({ banner, onDismiss }: { banner: Shown; onDismiss: (id: stri
 
   // The countdown restarts after a pause, so a banner is never lost while nobody is looking.
   useEffect(() => {
-    if (hovered || hidden || banner.leaving) return;
-    const t = setTimeout(() => onDismiss(banner.id), SHOW_MS[banner.tone]);
+    const duration = SHOW_MS[banner.tone];
+    if (duration === null || hovered || hidden || banner.leaving) return;
+    const t = setTimeout(() => onDismiss(banner.id), duration);
     return () => clearTimeout(t);
   }, [hovered, hidden, banner.leaving, banner.id, banner.tone, onDismiss]);
 

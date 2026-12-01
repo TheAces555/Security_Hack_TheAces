@@ -11,10 +11,9 @@ import {
   type Resource,
   type ServiceNode,
   type ServiceStatus,
-  type SourceChannel,
   type Task,
 } from '@ccc/shared';
-import type { CrisisEvent, EventStatus, IncomingReport, Severity, StatusOverview } from '../types';
+import type { CrisisEvent, EventStatus, Severity, StatusOverview } from '../types';
 
 export const STATUS_FROM_DB: Record<IncidentStatus, EventStatus> = {
   OPEN: 'received',
@@ -32,19 +31,7 @@ export const STATUS_TO_DB: Record<EventStatus, IncidentStatus> = {
 
 export const REPORTED_SEVERITY: Record<Severity, 1 | 2 | 3 | 4 | 5> = { critical: 5, high: 4, medium: 3, low: 2 };
 
-function severityFromReported(n: number): Severity {
-  if (n >= 5) return 'critical';
-  if (n === 4) return 'high';
-  if (n === 3) return 'medium';
-  return 'low';
-}
 
-const SOURCE_LABEL: Record<SourceChannel, string> = {
-  PORTAL: 'פורטל גופים חיצוניים',
-  API: 'ממשק גוף חיצוני',
-  SIMULATOR: 'סימולטור תרחיש',
-  MANUAL: 'הזנה ידנית בעירייה',
-};
 
 /** Short, human-readable reference for a uuid row (the full id stays in `id`). */
 export const shortRef = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
@@ -82,22 +69,8 @@ export function toEvent(
     resolvedAt: i.resolved_at ?? null,
     updatedAt: i.updated_at,
     linkedReportIds: reports.map((r) => r.id),
-  };
-}
-
-export function toReport(r: Report, city: City): IncomingReport {
-  return {
-    id: r.id,
-    ref: shortRef(r.id),
-    cityCode: city.city_code,
-    sourceDeptCode: '',
-    sourceLabel: SOURCE_LABEL[r.source_channel],
-    // Untrusted external text: rendered as plain text only.
-    text: r.description_he ? `${r.title_he}. ${r.description_he}` : r.title_he,
-    severity: severityFromReported(r.reported_severity),
-    receivedAt: r.created_at,
-    linkedEventId: r.incident_id ?? undefined,
-    seen: r.seen_by_city,
+    unseenReportIds: reports.filter((r) => !r.seen_by_city && !r.is_duplicate).map((r) => r.id),
+    hasUnseen: reports.some((r) => !r.seen_by_city && !r.is_duplicate),
   };
 }
 

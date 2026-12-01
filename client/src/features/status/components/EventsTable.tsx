@@ -105,23 +105,25 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
               className={`${control} appearance-none ps-8 pe-3`}
             >
               <option value="all">כל הסטטוסים</option>
-              {STATUSES.map((s) => (
+              {STATUSES.filter((s) => s !== 'resolved').map((s) => (
                 <option key={s} value={s}>
                   {STATUS_META[s].label}
                 </option>
               ))}
             </select>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setQuery('');
-              setFilter('all');
-            }}
-            className="h-10 rounded-lg px-2 text-sm font-medium text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-ink"
-          >
-            צפייה בכל האירועים
-          </button>
+          {isFiltered && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setFilter('all');
+              }}
+              className="h-10 rounded-lg px-2 text-sm font-medium text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-ink"
+            >
+              ניקוי סינון
+            </button>
+          )}
         </div>
         )}
       </div>
@@ -147,7 +149,7 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
             {visible.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-5 py-12 text-center text-sm text-muted">
-                  לא נמצאו אירועים התואמים לחיפוש
+                  {isFiltered ? 'לא נמצאו אירועים התואמים לחיפוש' : 'אין אירועים שממתינים לטיפול או בטיפול'}
                 </td>
               </tr>
             )}
@@ -204,6 +206,7 @@ function EventRow({
             {e.title}
           </span>
           {isLevel4 && <CriticalBadge level={4} />}
+          {e.hasUnseen && <span className="rounded-md bg-sky-wash px-1.5 text-[11px] font-medium text-sky-ink">חדש</span>}
         </div>
         <p className="mt-0.5 text-xs text-muted">
           <bdi className="font-mono">{e.ref}</bdi>

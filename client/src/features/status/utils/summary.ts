@@ -26,7 +26,8 @@ export function computeSummary(events: CrisisEvent[], now: Date = new Date()): S
   let resolved = 0;
   for (const e of events) {
     if (e.severity === 'critical' && e.status !== 'resolved') critical++;
-    if (e.status === 'in_progress') inProgress++;
+    // "בבקרה" (contained) is still being handled, as on the admin screen.
+    if (e.status === 'in_progress' || e.status === 'monitoring') inProgress++;
     else if (e.status === 'received') received++;
     else if (e.status === 'resolved') resolved++;
   }

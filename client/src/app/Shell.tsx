@@ -3,6 +3,7 @@ import { LogOut } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLE_HE, riskLevel } from "@ccc/shared";
+import { CriticalAlertDialog } from "../features/status/notifications/CriticalAlertDialog.tsx";
 import { LiveBanners } from "../features/status/notifications/LiveBanners.tsx";
 import { Num, formatTime } from "../lib/format.tsx";
 import { useAuth } from "./auth.ts";
@@ -143,6 +144,7 @@ export function Shell() {
         <Outlet />
       </main>
       {city && <LiveBanners />}
+      {city && <CriticalAlertDialog />}
       <ToastContainer />
     </div>
   );

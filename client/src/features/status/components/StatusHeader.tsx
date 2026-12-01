@@ -1,14 +1,12 @@
-import { Bell, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { OperationalPulse } from './OperationalPulse';
 
 // City name, city code and the clock live in the app shell's top bar.
 interface Props {
-  unreadCount: number;
-  onNotifications: () => void;
   onAddEvent: () => void;
 }
 
-export function StatusHeader({ unreadCount, onNotifications, onAddEvent }: Props) {
+export function StatusHeader({ onAddEvent }: Props) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
@@ -26,22 +24,6 @@ export function StatusHeader({ unreadCount, onNotifications, onAddEvent }: Props
 
       <div className="flex items-center gap-2">
         <OperationalPulse />
-        <button
-          type="button"
-          onClick={onNotifications}
-          aria-label={`עדכונים נכנסים שטרם נצפו: ${unreadCount}`}
-          className="relative grid size-10 place-items-center rounded-xl text-ink transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-ink"
-        >
-          <Bell aria-hidden className="size-4" />
-          {unreadCount > 0 && (
-            <span
-              aria-hidden
-              className="absolute top-1 end-1 grid min-w-4 place-items-center rounded-full bg-ember px-1 text-[10px] font-medium leading-4 text-white"
-            >
-              <bdi>{unreadCount}</bdi>
-            </span>
-          )}
-        </button>
         <button
           type="button"
           onClick={onAddEvent}

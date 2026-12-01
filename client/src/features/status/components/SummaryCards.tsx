@@ -14,8 +14,8 @@ interface Card {
 const CARDS: Card[] = [
   { key: 'total', title: 'סך אירועי הסייבר', subtitle: 'התקבלו מתחילת היום', icon: Layers, tone: 'text-forest' },
   { key: 'critical', title: 'קריטיים', subtitle: 'פעולה מיידית', icon: OctagonExclamationPoint, tone: 'text-ember-ink' },
-  { key: 'inProgress', title: 'בטיפול', subtitle: 'צוותי תגובה פעילים', icon: Activity, tone: 'text-sage-ink' },
-  { key: 'received', title: 'התקבלו', subtitle: 'ממתינים לשיוך', icon: Inbox, tone: 'text-sky-ink' },
+  { key: 'inProgress', title: 'בטיפול', subtitle: 'כולל אירועים בבקרה', icon: Activity, tone: 'text-sage-ink' },
+  { key: 'received', title: 'התקבלו', subtitle: 'עדיין לא טופלו', icon: Inbox, tone: 'text-sky-ink' },
   { key: 'resolved', title: 'טופלו', subtitle: 'אירועים שנסגרו', icon: CircleCheck, tone: 'text-brown-ink' },
 ];
 

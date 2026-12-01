@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import type { Report } from '@ccc/shared';
 import { useCityStore } from '../../../app/store';
 import { api } from '../../../lib/api';
-import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReport } from '../data/live';
+import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview } from '../data/live';
 import { averageResponseTime, computeSummary, startOfDay } from '../utils/summary';
 import { useNow } from './useNow';
 import type { EventStatus, NewEventInput } from '../types';
@@ -37,17 +37,13 @@ export function useStatusData() {
     const events = incidents
       .map((i) => toEvent(i, city, byIncident, nodeName, teams))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const feed = reports
-      .filter((r) => !r.is_duplicate)
-      .map((r) => toReport(r, city))
-      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
     const overview = toOverview(city, incidents, serviceNodes, briefings, averageResponseTime(events, today));
-    return { events, reports: feed, overview, summary: computeSummary(events, today) };
+    return { events, overview, summary: computeSummary(events, today) };
   }, [city, incidents, reports, serviceNodes, resources, tasks, briefings, today]);
 
-  const updateEventStatus = useCallback(async (id: string, next: EventStatus) => {
+  const updateEventStatus = useCallback(async (id: string, next: EventStatus, note?: string) => {
     expectOwnChange(id);
-    await api.post(`/incidents/${encodeURIComponent(id)}/status`, { status: STATUS_TO_DB[next] });
+    await api.post(`/incidents/${encodeURIComponent(id)}/status`, { status: STATUS_TO_DB[next], note });
   }, []);
 
   /** A manual event is a manual report; the analysis pipeline opens (or joins) the incident. */
@@ -74,7 +70,6 @@ export function useStatusData() {
     city,
     serviceOptions: serviceNodes.map((n) => ({ key: n.key, name: n.name_he })),
     events: view?.events ?? [],
-    reports: view?.reports ?? [],
     overview: view?.overview ?? null,
     summary: view?.summary ?? computeSummary([]),
     loading: status === 'idle' || status === 'loading',
