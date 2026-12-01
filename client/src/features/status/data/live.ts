@@ -48,6 +48,7 @@ export function toEvent(
   reportsByIncident: Map<string, Report[]>,
   nodeName: Map<string, string>,
   teamByIncident: Map<string, string>,
+  contradictedIncidentIds: ReadonlySet<string>,
 ): CrisisEvent {
   const reports = reportsByIncident.get(i.id) ?? [];
   const first = reports[reports.length - 1]; // oldest report opened the incident
@@ -71,7 +72,13 @@ export function toEvent(
     linkedReportIds: reports.map((r) => r.id),
     unseenReportIds: reports.filter((r) => !r.seen_by_city && !r.is_duplicate).map((r) => r.id),
     hasUnseen: reports.some((r) => !r.seen_by_city && !r.is_duplicate),
+    hasOpenContradiction: contradictedIncidentIds.has(i.id),
   };
+}
+
+/** Incidents with at least one unresolved contradiction between two of their reports. */
+export function incidentsWithOpenContradiction(contradictions: { incident_id: string; resolved: boolean }[]): Set<string> {
+  return new Set(contradictions.filter((c) => !c.resolved).map((c) => c.incident_id));
 }
 
 /** Name of the resource assigned to the first open task of each incident. */

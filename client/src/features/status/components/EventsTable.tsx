@@ -3,6 +3,7 @@ import { ChevronRight, Funnel, RefreshCw, Search } from 'lucide-react';
 import { CARD, SEVERITY_META, STATUSES, STATUS_META, UNASSIGNED_LABEL } from '../constants';
 import { useFoldState } from '../hooks/useFoldState';
 import type { CrisisEvent, EventStatus } from '../types';
+import { ContradictionBadge } from './ContradictionBadge';
 import { CriticalBadge } from './CriticalBadge';
 import { FoldBody, FoldToggle } from './Fold';
 import { RelativeTime } from './RelativeTime';
@@ -206,6 +207,7 @@ function EventRow({
             {e.title}
           </span>
           {isLevel4 && <CriticalBadge level={4} />}
+          {e.hasOpenContradiction && <ContradictionBadge />}
           {e.hasUnseen && <span className="rounded-md bg-sky-wash px-1.5 text-[11px] font-medium text-sky-ink">חדש</span>}
         </div>
         <p className="mt-0.5 text-xs text-muted">

@@ -28,6 +28,8 @@ export interface CrisisEvent {
   /** External reports of this incident that nobody in the city has opened yet. */
   hasUnseen: boolean;
   unseenReportIds: string[];
+  /** This incident has an unresolved contradiction between two of its reports. */
+  hasOpenContradiction: boolean;
 }
 
 export interface NewEventInput {

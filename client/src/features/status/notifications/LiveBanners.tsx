@@ -54,7 +54,7 @@ export function LiveBanners() {
     const unsubscribe = useCityStore.subscribe((next, prev) => {
       // Only row-by-row realtime changes: never the first load, a reload or a city switch.
       if (next.status !== "live" || prev.status !== "live" || next.city?.id !== prev.city?.id) return;
-      if (next.incidents === prev.incidents && next.reports === prev.reports) return;
+      if (next.incidents === prev.incidents && next.reports === prev.reports && next.contradictions === prev.contradictions) return;
 
       const changes = collectChanges(prev, next, isOwnChange);
       if (changes.immediate.length) push(changes.immediate);
