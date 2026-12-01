@@ -45,6 +45,8 @@ export interface NewEventInput {
   category: string;
   severity: Severity;
   location: string;
+  /** When the attack happened, as an <input type="datetime-local"> value ("2026-12-01T10:20", local time). */
+  occurredAt: string;
   description?: string;
   /** Service node keys. */
   affectedServices?: string[];

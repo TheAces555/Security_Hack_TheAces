@@ -4,7 +4,7 @@ import { scoreText } from '@ccc/shared';
 import { CATEGORIES, SEVERITIES, SEVERITY_META } from '../constants';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { NewEventInput, Severity } from '../types';
-import { validateNewEvent, type NewEventErrors } from '../utils/validation';
+import { nowLocalDateTime, validateNewEvent, type NewEventErrors } from '../utils/validation';
 
 export type EventFormValues = Omit<NewEventInput, 'cityCode'>;
 
@@ -20,6 +20,7 @@ const EMPTY: EventFormValues = {
   category: '',
   severity: 'medium',
   location: '',
+  occurredAt: '',
   description: '',
   affectedServices: [],
 };
@@ -28,7 +29,7 @@ const inputCls =
   'w-full rounded-xl border bg-white px-3 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-sky/60 aria-[invalid=true]:border-ember aria-[invalid=true]:bg-ember-soft/40';
 
 export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
-  const [values, setValues] = useState<EventFormValues>(EMPTY);
+  const [values, setValues] = useState<EventFormValues>(() => ({ ...EMPTY, occurredAt: nowLocalDateTime() }));
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -61,7 +62,7 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
   const handleSubmit = async (ev: FormEvent) => {
     ev.preventDefault();
     const found = validateNewEvent(values);
-    const firstInvalid = (['title', 'category', 'severity', 'location'] as const).find((k) => found[k]);
+    const firstInvalid = (['title', 'category', 'location', 'occurredAt', 'severity'] as const).find((k) => found[k]);
     setErrors(found);
     if (firstInvalid) {
       dialogRef.current?.querySelector<HTMLElement>(`#${CSS.escape(fid(firstInvalid))}`)?.focus();
@@ -170,6 +171,24 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
                 />
               </Field>
             </div>
+
+            <Field id={fid('occurredAt')} label="מועד התקיפה" required error={errors.occurredAt}>
+              <input
+                id={fid('occurredAt')}
+                type="datetime-local"
+                dir="ltr"
+                value={values.occurredAt}
+                max={nowLocalDateTime()}
+                onChange={(e) => set('occurredAt', e.target.value)}
+                aria-invalid={!!errors.occurredAt}
+                aria-describedby={`${fid('occurredAt')}-hint${errors.occurredAt ? ` ${fid('occurredAt')}-err` : ''}`}
+                aria-required="true"
+                className={`${inputCls} h-11 border-line text-start sm:max-w-64`}
+              />
+              <p id={`${fid('occurredAt')}-hint`} className="mt-1 text-xs text-muted">
+                מתי התקיפה התחילה או זוהתה לראשונה. ברירת המחדל: עכשיו
+              </p>
+            </Field>
 
             <fieldset aria-describedby={errors.severity ? `${fid('severity')}-err` : undefined}>
               <legend className="mb-1.5 text-sm font-medium text-ink">

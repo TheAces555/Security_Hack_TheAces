@@ -49,7 +49,9 @@ export const ingestPayloadSchema = z
     claims: z.record(z.string().max(100), claimValue).optional(),
   })
   .strict()
-  .refine((p) => Object.keys(p.claims ?? {}).length <= 30, { message: "Too many claims", path: ["claims"] });
+  .refine((p) => Object.keys(p.claims ?? {}).length <= 30, { message: "Too many claims", path: ["claims"] })
+  // Allow a few minutes of clock skew; an attack cannot have happened in the future.
+  .refine((p) => Date.parse(p.occurredAt) <= Date.now() + 5 * 60_000, { message: "occurredAt is in the future", path: ["occurredAt"] });
 
 const CHANNEL: Record<IngestIdentity["kind"], SourceChannel> = { agency: "API", city: "MANUAL", simulator: "SIMULATOR" };
 
