@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { FilePlus, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { FilePlus, Sparkles, X } from 'lucide-react';
+import { scoreText } from '@ccc/shared';
 import { CATEGORIES, SEVERITIES, SEVERITY_META } from '../constants';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { NewEventInput, Severity } from '../types';
@@ -30,6 +31,12 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<EventFormValues>(EMPTY);
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
+
+  // Keyword-based severity suggestion (shared/src/severityKeywords.ts). Advisory only: never applied by itself.
+  const suggestion = useMemo(() => {
+    const serviceNames = serviceOptions.filter((o) => values.affectedServices?.includes(o.key)).map((o) => o.name);
+    return scoreText([values.title, values.category, values.description ?? '', ...serviceNames].join(' '));
+  }, [values.title, values.category, values.description, values.affectedServices, serviceOptions]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const uid = useId();
@@ -196,6 +203,27 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
                 })}
               </div>
               {errors.severity && <ErrorText id={`${fid('severity')}-err`}>{errors.severity}</ErrorText>}
+              <div aria-live="polite" className="mt-2 min-h-5">
+                {suggestion.hits.length > 0 && (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    <Sparkles aria-hidden className="size-3.5" />
+                    <span>
+                      חומרה מוצעת:{' '}
+                      <strong className={SEVERITY_META[suggestion.level].ink}>{SEVERITY_META[suggestion.level].label}</strong>
+                      {' '}· בגלל: {suggestion.hits.slice(0, 4).map((h) => (h.weight < 0 ? `${h.term} (מוריד)` : h.term)).join(', ')}
+                    </span>
+                    {suggestion.level !== values.severity && (
+                      <button
+                        type="button"
+                        onClick={() => set('severity', suggestion.level as Severity)}
+                        className="rounded-md px-1.5 py-0.5 font-medium text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-ink"
+                      >
+                        שימוש בהצעה
+                      </button>
+                    )}
+                  </p>
+                )}
+              </div>
             </fieldset>
 
 
