@@ -82,7 +82,7 @@ export function Shell() {
         { to: "/admin/situation", label: "מצב כללי" },
         { to: "/admin", label: "ניהול מערכת", end: true },
       ]
-    : isAgency ? [{ to: "/agency", label: "דיווח לעירייה" }] : CITY_NAV;
+    : isAgency ? [{ to: "/agency", label: "מצב אירועים" }] : CITY_NAV;
 
   return (
     <div className="flex h-full flex-col">

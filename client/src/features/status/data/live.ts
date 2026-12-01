@@ -13,7 +13,8 @@ import {
   type ServiceStatus,
   type Task,
 } from '@ccc/shared';
-import type { CrisisEvent, EventStatus, Severity, StatusOverview } from '../types';
+import type { CrisisEvent, EventStatus, NewEventInput, Severity, StatusOverview } from '../types';
+import { parseLocalDateTime } from '../utils/validation';
 
 export const STATUS_FROM_DB: Record<IncidentStatus, EventStatus> = {
   OPEN: 'received',
@@ -32,6 +33,22 @@ export const STATUS_TO_DB: Record<EventStatus, IncidentStatus> = {
 export const REPORTED_SEVERITY: Record<Severity, 1 | 2 | 3 | 4 | 5> = { critical: 5, high: 4, medium: 3, low: 2 };
 
 
+
+/** The "add event" form → report payload. Used by the city screen and the agency portal. */
+export function toReportPayload(v: Omit<NewEventInput, 'cityCode'>) {
+  const occurredAt = parseLocalDateTime(v.occurredAt);
+  if (!occurredAt) throw new Error('מועד התקיפה לא תקין');
+  return {
+    occurredAt: occurredAt.toISOString(),
+    domain: 'CYBER' as const,
+    titleHe: v.title.trim(),
+    descriptionHe: v.description?.trim() || undefined,
+    areaName: v.location.trim(),
+    affectedAssetKeys: v.affectedServices ?? [],
+    reportedSeverity: REPORTED_SEVERITY[v.severity],
+    claims: { attack_type: v.category },
+  };
+}
 
 /** Short, human-readable reference for a uuid row (the full id stays in `id`). */
 export const shortRef = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();

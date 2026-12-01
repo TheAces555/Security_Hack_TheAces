@@ -13,6 +13,12 @@ interface Props {
   serviceOptions: Array<{ key: string; name: string }>;
   onClose: () => void;
   onSubmit: (values: EventFormValues) => Promise<void>;
+  /** Agency portal only: which city the report goes to. A city user's own city is implied. */
+  citySelect?: {
+    options: Array<{ code: string; name: string }>;
+    value: string;
+    onChange: (code: string) => void;
+  };
 }
 
 const EMPTY: EventFormValues = {
@@ -28,10 +34,11 @@ const EMPTY: EventFormValues = {
 const inputCls =
   'w-full rounded-xl border bg-white px-3 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-sky/60 aria-[invalid=true]:border-ember aria-[invalid=true]:bg-ember-soft/40';
 
-export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
+export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }: Props) {
   const [values, setValues] = useState<EventFormValues>(() => ({ ...EMPTY, occurredAt: nowLocalDateTime() }));
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [cityMissing, setCityMissing] = useState(false);
 
   // Keyword-based severity suggestion (shared/src/severityKeywords.ts). Advisory only: never applied by itself.
   const suggestion = useMemo(() => {
@@ -64,6 +71,11 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
     const found = validateNewEvent(values);
     const firstInvalid = (['title', 'category', 'location', 'occurredAt', 'severity'] as const).find((k) => found[k]);
     setErrors(found);
+    if (citySelect && !citySelect.value) {
+      setCityMissing(true);
+      dialogRef.current?.querySelector<HTMLElement>(`#${CSS.escape(fid('city'))}`)?.focus();
+      return;
+    }
     if (firstInvalid) {
       dialogRef.current?.querySelector<HTMLElement>(`#${CSS.escape(fid(firstInvalid))}`)?.focus();
       return;
@@ -123,6 +135,30 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
 
         <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="st-scroll flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
+
+            {citySelect && (
+              <Field id={fid('city')} label="עיר" required error={cityMissing && !citySelect.value ? 'יש לבחור עיר' : undefined}>
+                <select
+                  id={fid('city')}
+                  value={citySelect.value}
+                  onChange={(e) => {
+                    // Services differ between cities, so a previous choice no longer applies.
+                    set('affectedServices', []);
+                    citySelect.onChange(e.target.value);
+                  }}
+                  aria-invalid={cityMissing && !citySelect.value}
+                  aria-required="true"
+                  className={`${inputCls} h-11 border-line`}
+                >
+                  <option value="">בחירת עיר…</option>
+                  {citySelect.options.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
 
             <Field id={fid('title')} label="שם האירוע" required error={errors.title}>
               <input
@@ -248,7 +284,9 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
 
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium text-ink">שירותים מושפעים</legend>
-              {serviceOptions.length === 0 ? (
+              {citySelect && !citySelect.value ? (
+                <p className="text-xs text-muted">בחרו עיר כדי לראות את השירותים שלה</p>
+              ) : serviceOptions.length === 0 ? (
                 <p className="text-xs text-muted">לא הוגדרו שירותים לעיר</p>
               ) : (
                 <div className="st-scroll grid max-h-40 gap-1 overflow-y-auto sm:grid-cols-2">

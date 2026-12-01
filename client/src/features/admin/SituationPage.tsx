@@ -6,6 +6,8 @@ import clsx from "clsx";
 import { useCallback, useEffect, useState } from "react";
 import {
   AGENCY_CATEGORY_HE,
+  AGENCY_WINDOW_MINUTES,
+  CITY_RANKING_SIZE,
   HANDLING_STATES,
   HANDLING_STATE_HE,
   INCIDENT_STATUS_HE,
@@ -19,15 +21,15 @@ import {
   type SituationAgency,
   type SituationCity,
 } from "@ccc/shared";
-import { Button, EmptyState, Panel, RiskGlyph, RiskScore } from "../../app/ui.tsx";
+import { Button, EmptyState, Panel, RiskScore } from "../../app/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { Num, formatDateTime, formatTime } from "../../lib/format.tsx";
+import { formatDuration } from "../status/utils/summary.ts";
 import { CountryMap } from "./CountryMap.tsx";
 import { inputCls } from "./form.tsx";
 
 const POLL_MS = 10_000;
 const LEVELS: RiskLevel[] = ["critical", "high", "medium", "low"];
-const LEVEL_SAMPLE: Record<RiskLevel, number> = { critical: 80, high: 60, medium: 40, low: 0 };
 const STATE_OF: Record<AdminIncidentRow["status"], HandlingState> = { OPEN: "untreated", IN_TREATMENT: "in_progress", CONTAINED: "in_progress", RESOLVED: "handled" };
 
 type Selection = { kind: "city"; id: string } | { kind: "agency"; id: string } | null;
@@ -125,7 +127,20 @@ export function SituationPage() {
         </Panel>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <CitiesTable cities={data.cities} selectedId={selection?.kind === "city" ? selection.id : null} onSelect={(id) => toggle({ kind: "city", id })} />
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            {[
+              { title: "הכי הרבה אירועים", ids: data.most_incidents },
+              { title: "הכי פחות אירועים", ids: data.fewest_incidents },
+            ].map((ranking) => (
+              <CityRanking
+                key={ranking.title}
+                title={ranking.title}
+                cities={ranking.ids.flatMap((id) => data.cities.find((c) => c.id === id) ?? [])}
+                selectedId={selection?.kind === "city" ? selection.id : null}
+                onSelect={(id) => toggle({ kind: "city", id })}
+              />
+            ))}
+          </div>
           {selectedCity && <IncidentList key={selectedCity.id} title={`אירועים ב${selectedCity.name_he} (${selectedCity.city_code})`} path={`/admin/incidents?cityId=${selectedCity.id}`} onClose={() => setSelection(null)} />}
           <AgenciesTable agencies={data.agencies} selectedId={selection?.kind === "agency" ? selection.id : null} onSelect={(id) => toggle({ kind: "agency", id })} />
           {selectedAgency && <IncidentList key={selectedAgency.id} title={`אירועים שדיווח ${selectedAgency.name_he}`} path={`/admin/incidents?agencyId=${selectedAgency.id}`} showCity onClose={() => setSelection(null)} />}
@@ -150,66 +165,66 @@ function NameButton({ selected, onClick, children }: { selected: boolean; onClic
   );
 }
 
-function CitiesTable({ cities, selectedId, onSelect }: { cities: SituationCity[]; selectedId: string | null; onSelect: (id: string) => void }) {
+/** "—" would not say why there is no number, so the empty case is spelled out. */
+function HandlingTime({ ms }: { ms: number | null }) {
+  return ms === null ? <span className="text-xs text-ink-3">אין עדיין</span> : <bdi className="whitespace-nowrap">{formatDuration(ms)}</bdi>;
+}
+
+function CityRanking({ title, cities, selectedId, onSelect }: { title: string; cities: SituationCity[]; selectedId: string | null; onSelect: (id: string) => void }) {
   return (
-    <Panel title="מצב הערים, מהחמורה לקלה" bodyClassName="overflow-x-auto">
+    <Panel title={title} bodyClassName="overflow-x-auto">
       {cities.length === 0 ? (
         <EmptyState>עדיין לא הוקמו ערים</EmptyState>
       ) : (
         <table className="w-full text-sm">
+          <caption className="sr-only">
+            {title}, עד {CITY_RANKING_SIZE} ערים
+          </caption>
           <thead className="text-xs text-ink-3">
             <tr className="border-b border-line">
+              <th className={th}>דירוג</th>
               <th className={th}>עיר</th>
-              {LEVELS.map((l) => (
-                <th key={l} className={th}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <RiskGlyph score={LEVEL_SAMPLE[l]} size="sm" />
-                    {RISK_LEVEL_HE[l]}
-                  </span>
-                </th>
-              ))}
-              {HANDLING_STATES.map((s, i) => (
-                <th key={s} className={clsx(th, i === 0 && "border-s border-line")}>
-                  {HANDLING_STATE_HE[s]}
-                </th>
-              ))}
+              <th className={th}>אירועים</th>
+              <th className={th}>זמן טיפול ממוצע</th>
             </tr>
           </thead>
           <tbody>
-            {cities.map((c) => (
+            {cities.map((c, index) => (
               <tr key={c.id} className={clsx("border-b border-line last:border-b-0", c.id === selectedId && "bg-green-wash")}>
+                <td className={clsx(td, "text-ink-3")}>
+                  <Num>{index + 1}</Num>
+                </td>
                 <td className={td}>
                   <NameButton selected={c.id === selectedId} onClick={() => onSelect(c.id)}>
                     {c.name_he}
                   </NameButton>
-                  <p className="flex items-center gap-2 text-xs text-ink-3">
+                  <p className="text-xs text-ink-3">
                     <Num className="font-mono">{c.city_code}</Num>
-                    {c.hotspot && <span className="font-medium text-alert">מוקד פעילות</span>}
                   </p>
                 </td>
-                {LEVELS.map((l) => (
-                  <td key={l} className={td}>
-                    <Count value={c.open_by_level[l]} strong={l === "critical"} />
-                  </td>
-                ))}
-                {HANDLING_STATES.map((s, i) => (
-                  <td key={s} className={clsx(td, i === 0 && "border-s border-line")}>
-                    <Count value={c.handling[s]} strong={s === "untreated"} />
-                  </td>
-                ))}
+                <td className={td}>
+                  <Count value={c.incident_count} />
+                </td>
+                <td className={td}>
+                  <HandlingTime ms={c.avg_handling_ms} />
+                  {c.handled_count > 0 && (
+                    <p className="text-xs text-ink-3">
+                      טופלו: <Num>{c.handled_count}</Num>
+                    </p>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <p className="border-t border-line px-3 py-2 text-xs text-ink-3">עמודות הרמה סופרות אירועים פתוחים בלבד. עמודות הטיפול סופרות את כל האירועים.</p>
     </Panel>
   );
 }
 
 function AgenciesTable({ agencies, selectedId, onSelect }: { agencies: SituationAgency[]; selectedId: string | null; onSelect: (id: string) => void }) {
   return (
-    <Panel title="מצב הגופים" bodyClassName="overflow-x-auto">
+    <Panel title="הגופים בשעה האחרונה" bodyClassName="overflow-x-auto">
       {agencies.length === 0 ? (
         <EmptyState>עדיין לא הוקמו גופים</EmptyState>
       ) : (
@@ -217,15 +232,9 @@ function AgenciesTable({ agencies, selectedId, onSelect }: { agencies: Situation
           <thead className="text-xs text-ink-3">
             <tr className="border-b border-line">
               <th className={th}>גוף</th>
-              <th className={th}>במערכת</th>
-              <th className={th}>ערים</th>
-              <th className={th}>משתמשים</th>
-              <th className={th}>דיווח אחרון</th>
-              {HANDLING_STATES.map((s, i) => (
-                <th key={s} className={clsx(th, i === 0 && "border-s border-line")}>
-                  {HANDLING_STATE_HE[s]}
-                </th>
-              ))}
+              <th className={th}>אירועים שדווחו</th>
+              <th className={th}>אירועים שטופלו</th>
+              <th className={th}>זמן טיפול ממוצע</th>
             </tr>
           </thead>
           <tbody>
@@ -237,28 +246,26 @@ function AgenciesTable({ agencies, selectedId, onSelect }: { agencies: Situation
                   </NameButton>
                   <p className="text-xs text-ink-3">
                     <Num className="font-mono">{a.agency_code}</Num> {AGENCY_CATEGORY_HE[a.category]}
+                    {!a.active && <span className="ms-2 text-status-down">מושבת</span>}
                   </p>
                 </td>
-                <td className={clsx(td, "whitespace-nowrap text-xs")}>
-                  {a.active ? <span className="text-green-ink">פעיל</span> : <span className="text-status-down">מושבת</span>}
+                <td className={td}>
+                  <Count value={a.reported_count} />
                 </td>
                 <td className={td}>
-                  <Count value={a.city_count} />
+                  <Count value={a.handled_count} />
                 </td>
                 <td className={td}>
-                  <Count value={a.user_count} />
+                  <HandlingTime ms={a.avg_handling_ms} />
                 </td>
-                <td className={clsx(td, "whitespace-nowrap text-xs text-ink-2")}>{a.last_report_at ? <Num>{formatDateTime(a.last_report_at)}</Num> : "אין דיווחים"}</td>
-                {HANDLING_STATES.map((s, i) => (
-                  <td key={s} className={clsx(td, i === 0 && "border-s border-line")}>
-                    <Count value={a.handling[s]} strong={s === "untreated"} />
-                  </td>
-                ))}
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      <p className="border-t border-line px-3 py-2 text-xs text-ink-3">
+        <Num>{AGENCY_WINDOW_MINUTES}</Num> הדקות האחרונות, בכל הערים. "טופלו" כולל אירועים שדווחו קודם ונסגרו בפרק הזמן הזה, והממוצע מחושב עליהם.
+      </p>
     </Panel>
   );
 }

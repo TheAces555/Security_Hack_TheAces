@@ -2,11 +2,10 @@ import { useCallback, useMemo } from 'react';
 import type { Report } from '@ccc/shared';
 import { useCityStore } from '../../../app/store';
 import { api } from '../../../lib/api';
-import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview } from '../data/live';
+import { STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReportPayload } from '../data/live';
 import { averageResponseTime, computeSummary, startOfDay } from '../utils/summary';
 import { useNow } from './useNow';
 import type { EventStatus, NewEventInput } from '../types';
-import { parseLocalDateTime } from '../utils/validation';
 import { expectOwnChange } from '../notifications/ownChanges';
 
 export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
@@ -47,20 +46,10 @@ export function useStatusData() {
   }, []);
 
   /** A manual event is a manual report; the analysis pipeline opens (or joins) the incident. */
-  const createEvent = useCallback(async (v: NewEventValues) => {
-    const occurredAt = parseLocalDateTime(v.occurredAt);
-    if (!occurredAt) throw new Error('מועד התקיפה לא תקין');
-    return api.post<{ reportId: string }>('/reports/manual', {
-      occurredAt: occurredAt.toISOString(),
-      domain: 'CYBER',
-      titleHe: v.title.trim(),
-      descriptionHe: v.description?.trim() || undefined,
-      areaName: v.location.trim(),
-      affectedAssetKeys: v.affectedServices ?? [],
-      reportedSeverity: REPORTED_SEVERITY[v.severity],
-      claims: { attack_type: v.category },
-    });
-  }, []);
+  const createEvent = useCallback(
+    async (v: NewEventValues) => api.post<{ reportId: string }>('/reports/manual', toReportPayload(v)),
+    [],
+  );
 
   const markSeen = useCallback(async (reportIds: string[]) => {
     await Promise.all(reportIds.map((id) => api.post(`/reports/${encodeURIComponent(id)}/seen`, {})));
