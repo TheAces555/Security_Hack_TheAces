@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { REALTIME_TABLES, type City, type ClockState, type RealtimeRowMap, type RealtimeTable } from "@ccc/shared";
 import { api } from "../lib/api.ts";
 import { supabase } from "../lib/supabase.ts";
@@ -11,7 +11,17 @@ const CLOCK_POLL_MS = 15_000;
  * RLS guarantees the browser only receives this city's rows; the city_id filter keeps traffic small.
  */
 export function useCityRealtime(city: City | null) {
+  // Keyed on the id: a new object for the same city must not restart the subscription and reload.
+  const cityId = city?.id;
+  const cityRef = useRef(city);
   useEffect(() => {
+    cityRef.current = city;
+    // Same city with fresher details (e.g. renamed): update them in place.
+    if (city && useCityStore.getState().city?.id === city.id) useCityStore.setState({ city });
+  }, [city]);
+
+  useEffect(() => {
+    const city = cityRef.current;
     const store = useCityStore.getState();
     if (!city) {
       store.reset();
@@ -75,5 +85,5 @@ export function useCityRealtime(city: City | null) {
       clearInterval(timer);
       void supabase.removeChannel(channel);
     };
-  }, [city]);
+  }, [cityId]);
 }

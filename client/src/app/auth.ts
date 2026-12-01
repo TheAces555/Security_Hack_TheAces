@@ -53,7 +53,11 @@ export function initAuth() {
   }
   void supabase.auth.getSession().then(({ data }) => loadMe(data.session));
   supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void loadMe(session);
-    else if (event === "TOKEN_REFRESHED") useAuth.setState({ session });
+    // Supabase repeats SIGNED_IN whenever the tab becomes visible again. For the user who is
+    // already loaded that is only a session update: reloading would restart every screen.
+    const { status, me } = useAuth.getState();
+    const sameUser = status === "signed-in" && session?.user.id === me?.profile.user_id;
+    if (event === "TOKEN_REFRESHED" || (event === "SIGNED_IN" && sameUser)) useAuth.setState({ session });
+    else if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void loadMe(session);
   });
 }
