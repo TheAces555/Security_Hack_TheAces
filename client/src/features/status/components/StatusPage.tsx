@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { RefreshCw, TriangleExclamationPoint } from 'lucide-react';
 import { useCurrentUnit } from '../auth/useCurrentUnit';
 import { STATUS_META } from '../constants';
+import { useFoldState } from '../hooks/useFoldState';
 import { useNow } from '../hooks/useNow';
 import { useStatusData } from '../hooks/useStatusData';
 import { DEPARTMENTS, getDepartment } from '../mock/presets';
@@ -60,6 +61,7 @@ function StatusScreen() {
   const [modal, setModal] = useState<ModalRequest | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const feedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const feedFold = useFoldState('feed');
 
   const withPending = useCallback(async (id: string, fn: () => Promise<unknown>) => {
     setPending((p) => new Set(p).add(id));
@@ -129,12 +131,13 @@ function StatusScreen() {
       />
 
       <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7" aria-busy={data.loading}>
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-5">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
           <StatusHeader
             cityName={unit.cityName}
             cityCode={unit.cityCode}
             unreadCount={unlinkedCount}
             onNotifications={() => {
+              feedFold.setFolded(false);
               feedHeadingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               feedHeadingRef.current?.focus({ preventScroll: true });
             }}
@@ -143,12 +146,12 @@ function StatusScreen() {
 
           {data.error ? (
             <div role="alert" className="flex items-center gap-3 rounded-2xl border border-ember/40 bg-ember-soft p-4 text-ember-ink">
-              <TriangleExclamationPoint aria-hidden className="size-5" />
-              <p className="flex-1 text-sm font-semibold">{data.error}</p>
+              <TriangleExclamationPoint aria-hidden className="size-4" />
+              <p className="flex-1 text-sm font-medium">{data.error}</p>
               <button
                 type="button"
                 onClick={data.reload}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ember-ink"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ember-ink"
               >
                 <RefreshCw aria-hidden className="size-4" />
                 ניסיון חוזר
@@ -162,7 +165,7 @@ function StatusScreen() {
               <AiInsights insights={data.overview.aiInsights} now={now} />
               <StatCards overview={data.overview} />
 
-              <div className="grid items-start gap-5 min-[1380px]:grid-cols-[minmax(0,1fr)_minmax(320px,370px)]">
+              <div className="grid items-start gap-4 min-[1380px]:grid-cols-[minmax(0,1fr)_minmax(320px,370px)]">
                 <EventsTable
                   events={data.events}
                   now={now}
@@ -177,6 +180,8 @@ function StatusScreen() {
                   now={now}
                   pendingIds={pending}
                   onLink={handleLink}
+                  folded={feedFold.folded}
+                  onToggleFold={feedFold.toggle}
                   onCreateFromReport={(report) => setModal({ sourceReport: report, initial: draftFromReport(report) })}
                 />
               </div>
@@ -196,11 +201,11 @@ function LoadingState() {
       <span className="sr-only">טוען את תמונת המצב…</span>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} aria-hidden className="h-28 animate-pulse rounded-2xl bg-white shadow-card motion-reduce:animate-none" />
+          <div key={i} aria-hidden className="h-28 animate-pulse rounded-2xl border border-line bg-white motion-reduce:animate-none" />
         ))}
       </div>
-      <div aria-hidden className="h-24 animate-pulse rounded-2xl bg-white shadow-card motion-reduce:animate-none" />
-      <div aria-hidden className="h-80 animate-pulse rounded-2xl bg-white shadow-card motion-reduce:animate-none" />
+      <div aria-hidden className="h-24 animate-pulse rounded-2xl border border-line bg-white motion-reduce:animate-none" />
+      <div aria-hidden className="h-80 animate-pulse rounded-2xl border border-line bg-white motion-reduce:animate-none" />
     </div>
   );
 }

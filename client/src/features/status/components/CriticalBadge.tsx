@@ -13,7 +13,7 @@ export function CriticalBadge({ level = 4 }: { level?: EmergencyLevel }) {
       <span
         tabIndex={0}
         aria-describedby={tipId}
-        className="st-halo inline-flex items-center gap-1.5 rounded-full border border-ember/50 bg-linear-to-l from-ember-ink to-ember px-2 py-0.5 text-[11px] font-bold text-white shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ember-ink"
+        className="st-halo inline-flex items-center gap-1.5 rounded-full bg-ember px-2 py-0.5 text-[11px] font-medium text-white shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ember-ink"
       >
         <span className="st-intensity flex h-3 items-end gap-[2px]" aria-hidden>
           <span className="h-[45%] w-[3px] rounded-full bg-white/90" />

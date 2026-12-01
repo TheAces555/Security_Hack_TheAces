@@ -1,4 +1,5 @@
 import { Activity, CircleCheck, Inbox, Layers, OctagonExclamationPoint, type LucideIcon } from 'lucide-react';
+import { CARD } from '../constants';
 import type { SummaryCounts } from '../utils/summary';
 
 interface Card {
@@ -6,26 +7,26 @@ interface Card {
   title: string;
   subtitle: string;
   icon: LucideIcon;
-  /** icon chip + accent line */
-  chip: string;
-  accent: string;
+  /** icon + label colour per data type (spec) */
+  tone: string;
 }
 
 const CARDS: Card[] = [
-  { key: 'total', title: 'סך האירועים', subtitle: 'מתחילת המשמרת', icon: Layers, chip: 'bg-forest text-white', accent: 'bg-forest' },
-  { key: 'critical', title: 'אירועים קריטיים', subtitle: 'דורשים פעולה מיידית', icon: OctagonExclamationPoint, chip: 'bg-ember-soft text-ember-ink', accent: 'bg-ember' },
-  { key: 'inProgress', title: 'בטיפול', subtitle: 'צוותים פועלים בשטח', icon: Activity, chip: 'bg-sage-soft text-sage-ink', accent: 'bg-sage' },
-  { key: 'received', title: 'התקבלו', subtitle: 'ממתינים לשיוך צוות', icon: Inbox, chip: 'bg-sky-soft text-sky-ink', accent: 'bg-sky' },
-  { key: 'resolved', title: 'טופלו', subtitle: 'נסגרו במשמרת הנוכחית', icon: CircleCheck, chip: 'bg-brown-soft text-brown-ink', accent: 'bg-brown' },
+  { key: 'total', title: 'סך האירועים', subtitle: 'מתחילת המשמרת', icon: Layers, tone: 'text-forest' },
+  { key: 'critical', title: 'קריטיים', subtitle: 'פעולה מיידית', icon: OctagonExclamationPoint, tone: 'text-ember-ink' },
+  { key: 'inProgress', title: 'בטיפול', subtitle: 'צוותים בשטח', icon: Activity, tone: 'text-sage-ink' },
+  { key: 'received', title: 'התקבלו', subtitle: 'ממתינים לשיוך', icon: Inbox, tone: 'text-sky-ink' },
+  { key: 'resolved', title: 'טופלו', subtitle: 'נסגרו במשמרת', icon: CircleCheck, tone: 'text-brown-ink' },
 ];
 
+/** One strip split by hairlines (gap-px over a line-coloured ground) instead of five boxes. */
 export function SummaryCards({ counts }: { counts: SummaryCounts }) {
   return (
     <section aria-labelledby="summary-title">
       <h2 id="summary-title" className="sr-only">
         סיכום אירועים
       </h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <ul className={`grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-5 ${CARD}`}>
         {CARDS.map((card, i) => {
           const Icon = card.icon;
           const value = counts[card.key];
@@ -33,22 +34,17 @@ export function SummaryCards({ counts }: { counts: SummaryCounts }) {
             <li
               key={card.key}
               style={{ ['--i' as string]: i }}
-              className={`st-reveal st-lift relative overflow-hidden rounded-2xl border border-line bg-white p-4 shadow-card ${
-                i === 0 ? 'col-span-2 sm:col-span-1' : ''
-              }`}
+              className={`st-reveal bg-white px-5 py-4 transition-colors hover:bg-paper ${i === 0 ? 'col-span-2 md:col-span-1' : ''}`}
             >
-              <span aria-hidden className={`absolute inset-x-0 top-0 h-0.5 ${card.accent} opacity-80`} />
-              <div className="flex items-start justify-between gap-2">
-                <span className={`grid size-9 place-items-center rounded-xl ${card.chip}`}>
-                  <Icon aria-hidden className="size-[18px]" />
-                </span>
-                {/* key={value} replays the pop when the number changes */}
-                <span key={value} className="st-pop text-3xl font-extrabold tabular-nums text-ink">
-                  <bdi>{value}</bdi>
-                </span>
-              </div>
-              <p className="mt-3 text-sm font-bold text-ink">{card.title}</p>
-              <p className="text-xs text-muted">{card.subtitle}</p>
+              <p className={`flex items-center gap-1.5 text-xs font-medium ${card.tone}`}>
+                <Icon aria-hidden className="size-3.5" />
+                {card.title}
+              </p>
+              {/* key={value} replays the pop when the number changes */}
+              <p key={value} className="st-pop mt-2 text-3xl font-semibold tabular-nums text-ink">
+                <bdi>{value}</bdi>
+              </p>
+              <p className="mt-0.5 truncate text-xs text-muted">{card.subtitle}</p>
             </li>
           );
         })}

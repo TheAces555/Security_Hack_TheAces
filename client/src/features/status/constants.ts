@@ -16,6 +16,8 @@ interface SeverityMeta {
   icon: LucideIcon;
   /** Tag classes: soft background + dark ink + border. Text contrast ≥ 4.5:1. */
   tag: string;
+  /** Text colour for the minimal (icon + label) form. AA on white. */
+  ink: string;
   /** Solid color used for the row bar / timeline dot. */
   bar: string;
   rank: number;
@@ -26,6 +28,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     label: 'קריטי',
     icon: OctagonExclamationPoint,
     tag: 'bg-ember-soft text-ember-ink border-ember/40',
+    ink: 'text-ember-ink',
     bar: 'bg-ember',
     rank: 0,
   },
@@ -33,6 +36,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     label: 'גבוה',
     icon: TriangleExclamationPoint,
     tag: 'bg-amber-soft text-amber-ink border-flame/40',
+    ink: 'text-amber-ink',
     bar: 'bg-flame',
     rank: 1,
   },
@@ -40,6 +44,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     label: 'בינוני',
     icon: CircleExclamationPoint,
     tag: 'bg-brown-soft text-brown-ink border-brown/40',
+    ink: 'text-brown-ink',
     bar: 'bg-brown',
     rank: 2,
   },
@@ -47,6 +52,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     label: 'נמוך',
     icon: Info,
     tag: 'bg-sky-soft text-sky-ink border-sky',
+    ink: 'text-sky-ink',
     bar: 'bg-sky',
     rank: 3,
   },
@@ -83,3 +89,6 @@ export const CATEGORIES = [
 ] as const;
 
 export const UNASSIGNED_LABEL = 'טרם הוקצה';
+
+/** The one card surface used across the screen: hairline border, no resting shadow. */
+export const CARD = 'rounded-2xl border border-line bg-white';

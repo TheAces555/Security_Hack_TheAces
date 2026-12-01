@@ -81,9 +81,9 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       onBlur={() => setPaused(false)}
     >
       <span aria-hidden className={`absolute inset-y-0 start-0 w-1 ${tone.bar}`} />
-      <Icon aria-hidden className={`mt-0.5 size-5 shrink-0 ${tone.cls}`} />
+      <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${tone.cls}`} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-ink">
+        <p className="text-sm font-medium text-ink">
           <span className="sr-only">{tone.label}: </span>
           {toast.title}
         </p>

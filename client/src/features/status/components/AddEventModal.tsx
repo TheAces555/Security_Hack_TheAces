@@ -101,14 +101,14 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
         <div className="flex items-start justify-between gap-4 border-b border-line bg-white px-5 py-4 sm:px-7">
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-forest text-white">
-              <FilePlus aria-hidden className="size-5" />
+              <FilePlus aria-hidden className="size-4" />
             </span>
             <div>
-              <h2 id={fid('title-h')} className="text-lg font-bold text-ink">
+              <h2 id={fid('title-h')} className="text-lg font-medium text-ink">
                 {request.sourceReport ? 'אירוע חדש מדיווח נכנס' : 'הוספת אירוע'}
               </h2>
               <p id={fid('desc-h')} className="text-sm text-muted">
-                האירוע ייכנס לטבלת האירועים הפעילים ויועבר לתיעדוף.
+                האירוע ייכנס לטבלת האירועים הפעילים ויועבר לתיעדוף
               </p>
             </div>
           </div>
@@ -119,7 +119,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
             aria-label="סגירת החלון"
             className="rounded-xl p-2 text-muted hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-sky-ink"
           >
-            <X aria-hidden className="size-5" />
+            <X aria-hidden className="size-4" />
           </button>
         </div>
 
@@ -184,7 +184,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
             </div>
 
             <fieldset aria-describedby={errors.severity ? `${fid('severity')}-err` : undefined}>
-              <legend className="mb-1.5 text-sm font-semibold text-ink">
+              <legend className="mb-1.5 text-sm font-medium text-ink">
                 רמת חומרה <span className="text-ember-ink" aria-hidden>*</span>
                 <span className="sr-only">(חובה)</span>
               </legend>
@@ -196,7 +196,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                   return (
                     <label
                       key={s}
-                      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-ink ${
+                      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-ink ${
                         checked ? meta.tag + ' ring-2 ring-current/25' : 'border-line bg-white text-muted hover:bg-paper'
                       }`}
                     >
@@ -270,7 +270,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
             </Field>
 
             <div>
-              <span className="mb-1.5 block text-sm font-semibold text-ink">צירוף תמונות או מסמכים</span>
+              <span className="mb-1.5 block text-sm font-medium text-ink">צירוף תמונות או מסמכים</span>
               <label
                 htmlFor={fid('files')}
                 className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-forest/25 bg-white px-4 py-4 text-sm text-muted transition-colors hover:border-forest/50 hover:bg-sage-soft/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-ink"
@@ -303,7 +303,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                         onClick={() => setFiles((f) => f.filter((x) => x !== name))}
                         className="rounded p-0.5 text-muted hover:text-ember-ink focus-visible:outline-2 focus-visible:outline-sky-ink"
                       >
-                        <X aria-hidden className="size-3" />
+                        <X aria-hidden className="size-3.5" />
                       </button>
                     </li>
                   ))}
@@ -318,14 +318,14 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="h-11 rounded-xl px-4 text-sm font-semibold text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-sky-ink"
+              className="h-11 rounded-xl px-4 text-sm font-medium text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-sky-ink"
             >
               ביטול
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-11 rounded-xl bg-forest px-5 text-sm font-semibold text-white shadow-card hover:bg-forest-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-ink disabled:opacity-70"
+              className="h-11 rounded-xl bg-forest px-5 text-sm font-medium text-white hover:bg-forest-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-ink disabled:opacity-70"
             >
               {submitting ? 'יוצר אירוע…' : 'יצירת אירוע'}
             </button>
@@ -351,7 +351,7 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-ink">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-ink">
         {label}
         {required && (
           <>
@@ -369,7 +369,7 @@ function Field({
 
 function ErrorText({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <p id={id} className="mt-1 text-xs font-semibold text-ember-ink">
+    <p id={id} className="mt-1 text-xs font-medium text-ember-ink">
       {children}
     </p>
   );

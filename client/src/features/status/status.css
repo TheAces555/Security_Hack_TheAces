@@ -175,7 +175,7 @@
   inset-block: 0;
   inset-inline-start: 0;
   width: 30%;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.16), transparent);
+  background: linear-gradient(90deg, transparent, rgb(164 200 219 / 0.25), transparent);
   animation: st-sheen 7s ease-in-out infinite;
   pointer-events: none;
 }

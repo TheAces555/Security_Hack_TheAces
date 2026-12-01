@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
-import { BrainCircuit, GitBranch, Sparkles, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react';
+import { GitBranch, Sparkles, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react';
+import { CARD } from '../constants';
+import { useFoldState } from '../hooks/useFoldState';
 import type { StatusOverview } from '../types';
+import { FoldBody, FoldToggle } from './Fold';
 import { RelativeTime } from './RelativeTime';
 
 /** Renders "{percent}" inside the text as a <bdi>-wrapped percentage. */
@@ -9,68 +12,56 @@ function withPercent(template: string, percent: number) {
   return (
     <>
       {before}
-      <bdi className="font-bold text-ember-ink">{percent}%</bdi>
+      <bdi className="font-medium text-ember-ink">{percent}%</bdi>
       {after}
     </>
   );
 }
 
 export function AiInsights({ insights, now }: { insights: StatusOverview['aiInsights']; now: number }) {
+  const { folded, toggle } = useFoldState('ai');
   const items: Array<{ id: string; label: string; icon: LucideIcon; tone: string; body: ReactNode }> = [
     {
       id: 'risk',
       label: 'הערכת סיכון',
       icon: TriangleExclamationPoint,
-      tone: 'bg-ember-soft text-ember-ink',
+      tone: 'text-ember-ink',
       body: withPercent(insights.riskAssessment.text, insights.riskAssessment.percent),
     },
-    { id: 'related', label: 'אירועים קשורים', icon: GitBranch, tone: 'bg-sky-soft text-sky-ink', body: insights.relatedEvents },
-    { id: 'priority', label: 'עדיפות מומלצת', icon: Target, tone: 'bg-sage-soft text-sage-ink', body: insights.recommendedPriority },
+    { id: 'related', label: 'אירועים קשורים', icon: GitBranch, tone: 'text-sky-ink', body: insights.relatedEvents },
+    { id: 'priority', label: 'עדיפות מומלצת', icon: Target, tone: 'text-sage-ink', body: insights.recommendedPriority },
   ];
 
   return (
-    <section
-      aria-labelledby="ai-title"
-      className="st-reveal relative overflow-hidden rounded-2xl border border-line bg-white shadow-card"
-      style={{ ['--i' as string]: 5 }}
-    >
-      <div aria-hidden className="absolute inset-y-0 start-0 w-1 bg-linear-to-b from-sky via-sage to-brown" />
-      <div className="flex flex-col gap-4 p-4 ps-5 lg:flex-row lg:items-center lg:gap-6">
-        <div className="flex shrink-0 items-center gap-3 lg:w-44">
-          <span className="relative grid size-10 place-items-center rounded-xl bg-forest text-white">
-            <BrainCircuit aria-hidden className="size-5" />
-            <Sparkles aria-hidden className="absolute -top-1 -end-1 size-3.5 text-sky" />
+    <section aria-labelledby="ai-title" className={`st-reveal px-5 py-3 ${CARD}`} style={{ ['--i' as string]: 5 }}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="ai-title" className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-ink">
+          <Sparkles aria-hidden className="size-4 text-muted" />
+          תובנות AI
+          <span className="text-xs font-normal text-muted">
+            עודכן <RelativeTime iso={insights.updatedAt} now={now} />
           </span>
-          <div className="leading-tight">
-            <h2 id="ai-title" className="text-sm font-bold text-ink">
-              תובנות AI
-            </h2>
-            <p className="text-xs text-muted">
-              עודכן <RelativeTime iso={insights.updatedAt} now={now} />
-            </p>
-          </div>
-        </div>
+        </h2>
+        <FoldToggle folded={folded} onToggle={toggle} controls="ai-body" label="תובנות AI" />
+      </div>
 
-        <ul className="grid flex-1 gap-3 md:grid-cols-3">
+      <FoldBody id="ai-body" folded={folded}>
+        <ul className="mt-2 grid gap-3 md:grid-cols-3 md:gap-0">
           {items.map((item) => {
             const Icon = item.icon;
             return (
-              <li key={item.id} className="flex items-start gap-2.5 rounded-xl bg-paper p-3">
-                <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg ${item.tone}`}>
-                  <Icon aria-hidden className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-muted">{item.label}</p>
-                  <p className="text-sm leading-snug text-ink">{item.body}</p>
-                </div>
+              <li key={item.id} className="md:px-4 md:first:ps-0 md:[&:not(:first-child)]:border-s md:[&:not(:first-child)]:border-line">
+                <p className={`flex items-center gap-1.5 text-xs font-medium ${item.tone}`}>
+                  <Icon aria-hidden className="size-3.5" />
+                  {item.label}
+                </p>
+                <p className="mt-0.5 text-sm leading-snug text-ink">{item.body}</p>
               </li>
             );
           })}
         </ul>
-      </div>
-      <p className="border-t border-line px-5 py-1.5 text-[11px] text-muted">
-        ההמלצות הן הצעה בלבד. ההחלטה בידי מפקד האירוע.
-      </p>
+        <p className="mt-3 mb-1 text-[11px] text-muted">הצעה בלבד, ההחלטה בידי המפקד</p>
+      </FoldBody>
     </section>
   );
 }
