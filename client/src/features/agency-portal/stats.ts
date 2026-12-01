@@ -52,6 +52,6 @@ export function sortItems(items: AgencyBoardItem[]): AgencyBoardItem[] {
   return [...items].sort((a, b) =>
     a.state === "handled" && b.state === "handled"
       ? (b.resolvedAt ?? "").localeCompare(a.resolvedAt ?? "")
-      : b.reportedSeverity - a.reportedSeverity || Date.parse(a.reportedAt) - Date.parse(b.reportedAt),
+      : (b.reportedSeverity ?? 0) - (a.reportedSeverity ?? 0) || Date.parse(a.reportedAt) - Date.parse(b.reportedAt),
   );
 }

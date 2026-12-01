@@ -1,5 +1,8 @@
 /** Request/response shapes for foundation routes. Team routes add their own shapes here. */
-import type { City, Profile, Role } from "./types.ts";
+import type {
+  City, Domain, Profile, ReportClaims, ReportedEventStatus, ReportedSource, ReportedVerificationLevel,
+  ReportEventType, ReportImpactUnit, ReportSeverity, Role,
+} from "./types.ts";
 
 /** GET /api/me */
 export interface MeResponse {
@@ -114,20 +117,50 @@ export interface AgencyCityOption {
   services: { key: string; nameHe: string; type: import("./types.ts").ServiceNodeType }[];
 }
 
-/** POST /api/v1/reports body. `report` is validated by the server (ingestPayloadSchema). */
+interface ReportSubmissionFields {
+  titleHe: string;
+  externalReportId?: string;
+  externalEventId?: string;
+  relatedIncidentId?: string;
+  observedAt?: string | null;
+  descriptionHe?: string;
+  lat?: number;
+  lng?: number;
+  affectedAssetKeys?: string[];
+  claims?: ReportClaims;
+}
+
+export interface LegacyReportSubmission extends ReportSubmissionFields {
+  domain: Domain;
+  areaName?: string;
+  occurredAt: string;
+  reportedSeverity: ReportSeverity;
+}
+
+export interface StructuredReportSubmission extends ReportSubmissionFields {
+  eventType: ReportEventType;
+  domain?: Domain | null;
+  areaName?: string | null;
+  attackType?: string | null;
+  occurredAt?: string | null;
+  reportedSeverity?: ReportSeverity | null;
+  reportedStatus?: ReportedEventStatus | null;
+  reportedSource?: ReportedSource | null;
+  verificationLevel?: ReportedVerificationLevel | null;
+  impact?: { value?: number | null; unit?: ReportImpactUnit | null; basis?: string | null } | null;
+}
+
+export type ReportSubmission = StructuredReportSubmission | LegacyReportSubmission;
+
+/** The manual route takes the same report shape directly. */
 export interface AgencyReportSubmission {
   cityCode: string;
-  report: {
-    occurredAt: string;
-    domain: import("./types.ts").Domain;
-    titleHe: string;
-    descriptionHe?: string;
-    lat?: number;
-    lng?: number;
-    areaName?: string;
-    affectedAssetKeys?: string[];
-    reportedSeverity: 1 | 2 | 3 | 4 | 5;
-  };
+  report: ReportSubmission;
+}
+
+export interface ReportReceipt {
+  reportId: string;
+  isDuplicate: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,7 +179,7 @@ export interface ResourceSuggestion {
   resourceId: string;
   nameHe: string;
   type: import("./types.ts").ResourceType;
-  /** Higher is better: fits the incident domain (+2), not busy on another open task (+1). */
+  /** Legacy suggestion rank indicator. The city plan supplies at most one proposal for a task. */
   score: number;
   reasonHe: string;
 }
@@ -164,7 +197,7 @@ export interface AgencyBoardItem {
   titleHe: string;
   cityCode: string;
   cityNameHe: string;
-  reportedSeverity: 1 | 2 | 3 | 4 | 5;
+  reportedSeverity: ReportSeverity | null;
   reportedAt: string;
   state: HandlingState;
   resolvedAt: string | null;
@@ -260,7 +293,7 @@ export interface AdminIncidentRow {
   city_id: string;
   city_name_he: string;
   title_he: string;
-  risk_score: number;
+  risk_score: number | null;
   status: import("./types.ts").IncidentStatus;
   created_at: string;
 }

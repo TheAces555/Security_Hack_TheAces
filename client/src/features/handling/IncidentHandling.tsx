@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { DOMAIN_HE, type Incident, type IncidentDetailsResponse } from "@ccc/shared";
+import { reportCategory, type Incident, type IncidentDetailsResponse } from "@ccc/shared";
 import { useAuth } from "../../app/auth.ts";
 import { useCityStore } from "../../app/store.ts";
 import { Button } from "../../app/ui.tsx";
@@ -34,17 +34,17 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
   }, [incident.id, incident.owner_user_id]);
 
   const own = useMemo(() => reports.filter((r) => r.incident_id === incident.id), [reports, incident.id]);
-  const startedAt = useMemo(() => own.map((r) => r.occurred_at).sort()[0] ?? incident.created_at, [own, incident.created_at]);
-  const attackType = useMemo(() => {
+  const startedAt = useMemo(() => own.flatMap((r) => r.occurred_at ? [r.occurred_at] : []).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null, [own]);
+  const category = useMemo(() => {
     const first = [...own].sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-    const t = first?.claims?.attack_type;
-    return typeof t === "string" && t ? t : incident.domains.map((d) => DOMAIN_HE[d]).join(", ");
+    return reportCategory(first, incident.domains);
   }, [own, incident.domains]);
 
   const openTasks = tasks.filter((t) => t.incident_id === incident.id && t.status !== "DONE").length;
   const servicesNotOk = serviceNodes.filter((n) => incident.affected_service_keys.includes(n.key) && n.status !== "OK").length;
   const openConflicts = contradictions.filter((c) => c.incident_id === incident.id && !c.resolved).length;
   const logCount = timeline.filter((t) => t.incident_id === incident.id).length;
+  const associationReview = incident.correlation_reasons.find((reason) => reason.startsWith("בדיקת שיוך:"));
 
   const badge: Record<Tab, { n: number; alert?: boolean } | null> = {
     impact: servicesNotOk ? { n: servicesNotOk, alert: true } : null,
@@ -71,7 +71,8 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
         כל השירותים המושפעים
       </Link>
 
-      <IncidentHero incident={incident} attackType={attackType} startedAt={startedAt} isCommander={isCommander} details={details} onClose={() => setClosing(true)} />
+      <IncidentHero incident={incident} category={category} startedAt={startedAt} isCommander={isCommander} details={details} onClose={() => setClosing(true)} />
+      {associationReview && <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-2">{associationReview}</p>}
 
       {closing && incident.status !== "RESOLVED" && <ClosePanel incident={incident} openTasks={openTasks} servicesNotOk={servicesNotOk} onCancel={() => setClosing(false)} />}
 

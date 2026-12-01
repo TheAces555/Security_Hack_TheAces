@@ -66,7 +66,7 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative flex-1 sm:w-36 sm:flex-none">
             <label htmlFor={searchId} className="sr-only">
-              חיפוש אירועים לפי שם, מזהה, סוג תקיפה, צוות או שירות
+              חיפוש אירועים לפי שם, מזהה, סוג אירוע, צוות או שירות
             </label>
             <Search aria-hidden className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <input
@@ -75,7 +75,7 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="חיפוש"
-              title="חיפוש לפי שם, מזהה, סוג תקיפה, צוות או שירות"
+              title="חיפוש לפי שם, מזהה, סוג אירוע, צוות או שירות"
               className={`${control} w-full ps-8 pe-3 placeholder:text-muted`}
             />
           </div>

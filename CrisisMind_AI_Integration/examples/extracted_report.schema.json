@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "EventItem": {
+      "properties": {
+        "type": {
+          "enum": [
+            "power_outage",
+            "traffic_light_failure",
+            "communication_failure",
+            "cyber_incident",
+            "water_failure",
+            "fire_incident",
+            "security_incident",
+            "road_blockage",
+            "unknown_incident"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "field_team",
+            "municipal_hotline",
+            "soc",
+            "transportation_department",
+            "security_department",
+            "monitoring_system",
+            "citizen_report",
+            "maintenance_team",
+            "unknown_source"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "suspected",
+            "resolved",
+            "operational",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "verification_status": {
+          "enum": [
+            "reported",
+            "suspected",
+            "verified"
+          ],
+          "title": "Verification Status",
+          "type": "string"
+        },
+        "affected_infrastructure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Infrastructure"
+        },
+        "affected_units": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Units"
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cause"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "status",
+        "verification_status",
+        "description",
+        "evidence"
+      ],
+      "title": "EventItem",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "events": {
+      "items": {
+        "$ref": "#/$defs/EventItem"
+      },
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "title": "ExtractedReport",
+  "type": "object"
+}

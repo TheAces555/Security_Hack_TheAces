@@ -31,7 +31,8 @@ export function RiskGlyph({ score, size = "md" }: { score: number; size?: "sm" |
 }
 
 /** Score + level, e.g. [ק] 84 קריטי */
-export function RiskScore({ score }: { score: number }) {
+export function RiskScore({ score }: { score: number | null }) {
+  if (score === null) return <span className="text-xs text-ink-3">ציון לא ידוע</span>;
   return (
     <span className="inline-flex items-center gap-2">
       <RiskGlyph score={score} size="sm" />

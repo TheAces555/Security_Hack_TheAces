@@ -13,7 +13,8 @@ const TREND_ICON: Record<Trend, { icon: typeof TrendingUp; tone: string }> = {
 };
 
 /** Risk score as a ring that fills with the score, in the incident's severity colour. */
-function RiskDial({ score }: { score: number }) {
+function RiskDial({ score }: { score: number | null }) {
+  if (score === null) return <p className="grid size-28 shrink-0 place-items-center rounded-full border border-line text-xs text-ink-3">ציון לא ידוע</p>;
   const level = riskLevel(score);
   const r = 40;
   const c = 2 * Math.PI * r;
@@ -88,15 +89,15 @@ function StatusTrack({ status, editable, onPick }: { status: IncidentStatus; edi
 
 export function IncidentHero({
   incident,
-  attackType,
+  category,
   startedAt,
   isCommander,
   details,
   onClose,
 }: {
   incident: Incident;
-  attackType: string;
-  startedAt: string;
+  category: string;
+  startedAt: string | null;
   isCommander: boolean;
   details: IncidentDetailsResponse | null;
   onClose: () => void;
@@ -116,11 +117,11 @@ export function IncidentHero({
     <header className={clsx("overflow-hidden rounded-3xl border", tone.border, tone.wash)}>
       <div className="flex flex-col-reverse gap-5 p-5 sm:flex-row sm:items-center sm:p-7">
         <div className="min-w-0 flex-1">
-          <p className={clsx("text-sm font-semibold", tone.text)}>{attackType}</p>
+          <p className={clsx("text-sm font-semibold", tone.text)}>{category}</p>
           <h1 className="mt-1 text-2xl font-bold leading-tight text-ink [overflow-wrap:anywhere] sm:text-[1.75rem]">{incident.title_he}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full bg-surface/80 px-2.5 py-1 text-ink-2">
-              התחיל <bdi className="font-medium text-ink">{formatDateTime(startedAt)}</bdi>
+              {startedAt ? <>התחיל <bdi className="font-medium text-ink">{formatDateTime(startedAt)}</bdi></> : "מועד התחלה לא ידוע"}
             </span>
             <span className={clsx("inline-flex items-center gap-1 rounded-full bg-surface/80 px-2.5 py-1 font-medium", trend.tone)}>
               <TrendIcon aria-hidden className="size-3.5" />

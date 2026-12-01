@@ -70,11 +70,13 @@ ingestionRouter.get(
     const now = new Date();
     const since = new Date(now.getTime() - AGENCY_BOARD_HOURS * 3_600_000).toISOString();
     const columns = "id, incident_id, title_he, reported_severity, created_at, seen_by_city, cities(city_code, name_he)";
+    // Reports also reference a suggested incident. The board displays the incident linked by Fusion.
+    const linkedIncident = "incidents!reports_city_id_incident_id_fkey";
     // The agency id comes from the identity, never from the request.
-    const own = (incidents: string) => db().from("reports").select(`${columns}, ${incidents}(status, resolved_at)`).eq("agency_id", req.agency!.agencyId).order("created_at", { ascending: false }).limit(500);
+    const own = (relation: string) => db().from("reports").select(`${columns}, ${relation}(status, resolved_at)`).eq("agency_id", req.agency!.agencyId).order("created_at", { ascending: false }).limit(500);
     const [recent, older] = await Promise.all([
-      own("incidents").gte("created_at", since),
-      own("incidents!inner").lt("created_at", since).neq("incidents.status", "RESOLVED"),
+      own(linkedIncident).gte("created_at", since),
+      own(`${linkedIncident}!inner`).lt("created_at", since).neq("incidents.status", "RESOLVED"),
     ]);
     const items = buildAgencyBoard(must(recent, "agency board") as unknown as AgencyBoardRow[]);
     const shown = new Set(items.map((i) => i.id));

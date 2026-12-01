@@ -6,9 +6,9 @@ import { riskLevel, type City, type Incident, type Report, type ServiceNode } fr
 
 export type MapSeverity = ReturnType<typeof riskLevel>;
 
-/** Same hues as the status screen's severity colours (ember, flame, brown, sky). */
-export const SEVERITY_HEX: Record<MapSeverity, string> = { critical: "#c8442c", high: "#e07b39", medium: "#9a7656", low: "#6fa3c0" };
-const SEVERITY_RADIUS: Record<MapSeverity, number> = { critical: 18, high: 15, medium: 12, low: 10 };
+/** Same hues as the status screen, with a neutral colour for missing scores. */
+export const SEVERITY_HEX: Record<MapSeverity, string> = { critical: "#c8442c", high: "#e07b39", medium: "#9a7656", low: "#6fa3c0", unknown: "#6b7770" };
+const SEVERITY_RADIUS: Record<MapSeverity, number> = { critical: 18, high: 15, medium: 12, low: 10, unknown: 10 };
 
 export interface PlacedIncident {
   incident: Incident;
@@ -61,7 +61,7 @@ export function StatusMap({ city, placed, fitKey, onSelect }: { city: City; plac
       />
       <FitToIncidents points={placed.map((p) => p.at)} fitKey={fitKey} fallback={{ center: [city.center_lat, city.center_lng], zoom: city.default_zoom }} />
       {/* Lower severities first so critical rings sit on top. */}
-      {[...placed].sort((a, b) => a.incident.risk_score - b.incident.risk_score).map((p) => (
+      {[...placed].sort((a, b) => (a.incident.risk_score ?? -1) - (b.incident.risk_score ?? -1)).map((p) => (
         <CircleMarker
           key={p.incident.id}
           center={p.at}

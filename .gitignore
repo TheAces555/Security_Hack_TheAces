@@ -10,3 +10,7 @@ dist/
 .env.*
 !.env.example
 .vercel
+supabase/.temp/
+.venv/
+__pycache__/
+crisismind_rag_cache/

@@ -1,7 +1,7 @@
 // Pure mappers from the shared city store (useCityStore, filled under RLS for the logged-in user's city)
 // to this screen's view types. No I/O here.
 import {
-  DOMAIN_HE,
+  reportCategory,
   riskLevel,
   type Briefing,
   type City,
@@ -10,9 +10,10 @@ import {
   type Report,
   type Resource,
   type ServiceNode,
+  type StructuredReportSubmission,
   type Task,
 } from '@ccc/shared';
-import type { CrisisEvent, EventStatus, NewEventInput, Severity, StatusOverview } from '../types';
+import type { CrisisEvent, EventStatus, NewEventInput, StatusOverview } from '../types';
 import { parseLocalDateTime } from '../utils/validation';
 
 export const STATUS_FROM_DB: Record<IncidentStatus, EventStatus> = {
@@ -29,37 +30,36 @@ export const STATUS_TO_DB: Record<EventStatus, IncidentStatus> = {
   resolved: 'RESOLVED',
 };
 
-export const REPORTED_SEVERITY: Record<Severity, 1 | 2 | 3 | 4 | 5> = { critical: 5, high: 4, medium: 3, low: 2 };
-
-
-
 /** The "add event" form → report payload. Used by the city screen and the agency portal. */
-export function toReportPayload(v: Omit<NewEventInput, 'cityCode'>) {
+export function toReportPayload(v: Omit<NewEventInput, 'cityCode'>): StructuredReportSubmission {
+  if (!v.eventType) throw new Error('יש לבחור סוג אירוע');
   const occurredAt = parseLocalDateTime(v.occurredAt);
-  if (!occurredAt) throw new Error('מועד התקיפה לא תקין');
+  if (v.occurredAt && !occurredAt) throw new Error('מועד תחילת האירוע לא תקין');
+  const observedAt = parseLocalDateTime(v.observedAt);
+  if (v.observedAt && !observedAt) throw new Error('מועד התצפית לא תקין');
   return {
-    occurredAt: occurredAt.toISOString(),
-    domain: 'CYBER' as const,
+    eventType: v.eventType,
+    externalReportId: v.externalReportId,
+    attackType: v.eventType === 'CYBER' ? v.attackType.trim() || null : null,
+    occurredAt: occurredAt?.toISOString() ?? null,
+    observedAt: observedAt?.toISOString() ?? null,
     titleHe: v.title.trim(),
     descriptionHe: v.description?.trim() || undefined,
-    areaName: v.location.trim(),
+    areaName: v.location.trim() || undefined,
     // Exact point from the map picker, when one was set.
     lat: v.pin?.lat,
     lng: v.pin?.lng,
     affectedAssetKeys: v.affectedServices ?? [],
-    reportedSeverity: REPORTED_SEVERITY[v.severity],
-    claims: { attack_type: v.category },
+    reportedSeverity: v.severity,
+    reportedStatus: v.reportedStatus || null,
+    reportedSource: v.reportedSource || null,
+    verificationLevel: v.verificationLevel || null,
+    impact: { value: v.impactValue.trim() ? Number(v.impactValue) : null, unit: v.impactUnit || null, basis: v.impactBasis?.trim() || null },
   };
 }
 
 /** Short, human-readable reference for a uuid row (the full id stays in `id`). */
 export const shortRef = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
-
-/** Attack type stored by the manual form in report.claims.attack_type. */
-function attackType(r: Report | undefined): string | undefined {
-  const v = r?.claims?.attack_type;
-  return typeof v === 'string' && v.trim() ? v : undefined;
-}
 
 export function toEvent(
   i: Incident,
@@ -75,9 +75,9 @@ export function toEvent(
     ref: shortRef(i.id),
     cityCode: city.city_code,
     title: i.title_he,
-    category: attackType(first) ?? i.domains.map((d) => DOMAIN_HE[d]).join(', '),
+    category: reportCategory(first, i.domains),
     severity: riskLevel(i.risk_score),
-    emergencyLevel: i.risk_score >= 90 ? 4 : undefined,
+    emergencyLevel: i.risk_score !== null && i.risk_score >= 90 ? 4 : undefined,
     status: STATUS_FROM_DB[i.status],
     deptCode: null,
     teamName: teamByIncident.get(i.id),
@@ -142,9 +142,9 @@ export function toOverview(
 ): StatusOverview {
   const impacted = damageShare(incidents, nodes);
 
-  const latest = [...briefings].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const latest = briefings.filter((briefing) => !briefing.payload.exerciseAi).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   // "What happens next": the nearest prediction of the riskiest open incident (Team C fills these).
-  const top = incidents.filter((i) => i.status !== 'RESOLVED').sort((a, b) => b.risk_score - a.risk_score)[0];
+  const top = incidents.filter((i) => i.status !== 'RESOLVED').sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1))[0];
   const prediction = [...(top?.predicted_impacts ?? [])].sort((a, b) => a.in_minutes - b.in_minutes)[0];
 
   return {

@@ -2,12 +2,11 @@ import clsx from 'clsx';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { riskLevel, type City, type Incident, type Report, type ServiceNode } from '@ccc/shared';
-import { CARD } from '../constants';
+import { CARD, SEVERITY_META } from '../constants';
 import { SEVERITY_HEX, StatusMap, placeIncident, type MapSeverity, type PlacedIncident } from '../StatusMap';
 import { MapLocationDialog } from './MapLocationDialog';
 
-const SEVERITY_ORDER: MapSeverity[] = ['critical', 'high', 'medium', 'low'];
-const SEVERITY_LABEL: Record<MapSeverity, string> = { critical: 'קריטי', high: 'גבוה', medium: 'בינוני', low: 'נמוך' };
+const SEVERITY_ORDER: MapSeverity[] = ['critical', 'high', 'medium', 'low', 'unknown'];
 
 /**
  * "מפת העיר": open incidents on the map, filtered by severity.
@@ -42,7 +41,7 @@ export function MapView({ city, nodes, incidents, reports }: { city: City; nodes
   };
 
   const counts = useMemo(() => {
-    const c: Record<MapSeverity, number> = { critical: 0, high: 0, medium: 0, low: 0 };
+    const c: Record<MapSeverity, number> = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
     for (const i of incidents) c[riskLevel(i.risk_score)]++;
     return c;
   }, [incidents]);
@@ -86,7 +85,7 @@ export function MapView({ city, nodes, incidents, reports }: { city: City; nodes
                 style={on ? { backgroundColor: `${SEVERITY_HEX[s]}26`, borderColor: `${SEVERITY_HEX[s]}66` } : undefined}
               >
                 <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: SEVERITY_HEX[s] }} />
-                {SEVERITY_LABEL[s]}
+                {SEVERITY_META[s].label}
                 <bdi className="tabular-nums opacity-70">{counts[s]}</bdi>
               </button>
             );

@@ -567,7 +567,7 @@ adminRouter.get(
       }
       query = query.in("id", ids);
     }
-    const rows = must(await query.order("risk_score", { ascending: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
+    const rows = must(await query.order("risk_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
     const body: AdminIncidentRow[] = rows.map(({ cities, ...r }) => ({ ...r, city_name_he: cities?.name_he ?? "" }));
     res.json(body);
   }),

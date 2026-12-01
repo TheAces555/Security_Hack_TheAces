@@ -4,6 +4,13 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   PRIORITIES,
   PRIORITY_HE,
+  REPORTED_EVENT_STATUS_HE,
+  REPORTED_SEVERITY_HE,
+  REPORTED_SOURCE_HE,
+  REPORTED_VERIFICATION_LEVEL_HE,
+  REPORT_EVENT_TYPE_HE,
+  REPORT_IMPACT_UNIT_HE,
+  RESOURCE_TYPES,
   RESOURCE_TYPE_HE,
   SERVICE_STATUSES,
   SERVICE_STATUS_HE,
@@ -13,6 +20,7 @@ import {
   type Incident,
   type Priority,
   type ResourceSuggestion,
+  type ResourceType,
   type ServiceStatus,
   type SourceChannel,
   type Task,
@@ -174,6 +182,13 @@ export function TasksPanel({ incident }: { incident: Incident }) {
   );
   const done = tasks.filter((t) => t.status === "DONE").length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+  const occupied = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of allTasks) if (task.status !== "DONE" && task.assigned_resource_id) {
+      counts.set(task.assigned_resource_id, (counts.get(task.assigned_resource_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [allTasks]);
 
   return (
     <section className="flex flex-col gap-4">
@@ -199,7 +214,7 @@ export function TasksPanel({ incident }: { incident: Incident }) {
         ) : (
           <ul className="divide-y divide-line">
             {tasks.map((t) => (
-              <TaskRow key={t.id} task={t} />
+              <TaskRow key={t.id} task={t} occupied={occupied} incidentOpen={incident.status !== "RESOLVED"} />
             ))}
           </ul>
         )}
@@ -208,17 +223,25 @@ export function TasksPanel({ incident }: { incident: Incident }) {
   );
 }
 
-function TaskRow({ task }: { task: Task }) {
+function TaskRow({ task, occupied, incidentOpen }: { task: Task; occupied: ReadonlyMap<string, number>; incidentOpen: boolean }) {
   const resources = useCityStore((s) => s.resources);
   const [suggestions, setSuggestions] = useState<ResourceSuggestion[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [requirements, setRequirements] = useState<ResourceType[] | null>(null);
+  const [saving, setSaving] = useState(false);
   const done = task.status === "DONE";
 
   const loadSuggestions = async () => {
-    try {
-      setSuggestions(await handlingApi.suggest(task.id));
-    } catch {
-      setSuggestions([]);
+    await run(async () => setSuggestions(await handlingApi.suggest(task.id)));
+  };
+
+  const saveRequirements = async () => {
+    setSaving(true);
+    if (await run(() => handlingApi.setTaskRequirements(task.id, requirements), "דרישת המשאב עודכנה")) {
+      setEditing(false);
+      setSuggestions(null);
     }
+    setSaving(false);
   };
 
   return (
@@ -269,28 +292,40 @@ function TaskRow({ task }: { task: Task }) {
               onChange={(e) => void run(() => handlingApi.assignTask(task.id, e.target.value || null), "השיבוץ עודכן")}
             >
               <option value="">לא שובץ צוות</option>
-              {resources.map((r) => (
-                <option key={r.id} value={r.id} disabled={!r.available && r.id !== task.assigned_resource_id}>
-                  {r.name_he} ({RESOURCE_TYPE_HE[r.type]}
-                  {r.available ? "" : ", לא זמין"})
+              {resources.filter((r) => r.id === task.assigned_resource_id || (incidentOpen && r.available === true && r.assignment_capacity !== null
+                && task.required_resource_types?.includes(r.type) && (occupied.get(r.id) ?? 0) < r.assignment_capacity)).map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name_he} ({RESOURCE_TYPE_HE[r.type]})
                 </option>
               ))}
             </select>
             <button
               type="button"
               onClick={() => void (suggestions ? setSuggestions(null) : loadSuggestions())}
+              disabled={!incidentOpen || !!task.assigned_resource_id || !task.required_resource_types?.length}
               aria-expanded={!!suggestions}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-green-ink hover:bg-green-wash"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-green-ink hover:bg-green-wash disabled:opacity-50"
             >
               <Sparkles aria-hidden className="size-3.5" />
-              {suggestions ? "הסתרת ההצעות" : "הצעת צוות"}
+              {suggestions ? "הסתרת ההצעה" : "הצעת משאב"}
             </button>
+            <Button variant="quiet" className="h-8 text-xs" onClick={() => {
+              if (!editing) setRequirements(task.required_resource_types ?? null);
+              setEditing(!editing);
+            }}>תיעוד דרישת משאב</Button>
           </div>
         )}
 
-        {suggestions && !done && (
+        {!done && <p className="mt-1 text-xs text-ink-3">{task.required_resource_types == null ? "דרישת המשאב אינה ידועה"
+          : task.required_resource_types.length ? task.required_resource_types.map((t) => RESOURCE_TYPE_HE[t]).join(" או ") : "המשימה אינה דורשת משאב"}</p>}
+        {!done && editing && <div className="mt-2 space-y-2 rounded-lg bg-sunken px-3 py-2">
+          <RequirementFields value={requirements} onChange={setRequirements} />
+          <Button variant="secondary" className="h-8 text-xs" disabled={saving} onClick={() => void saveRequirements()}>שמירת הדרישה</Button>
+        </div>}
+
+        {suggestions && !done && incidentOpen && !task.assigned_resource_id && (
           <ul className="mt-3 flex flex-col gap-1.5" aria-label="צוותים מוצעים">
-            {suggestions.length === 0 && <li className="text-xs text-ink-3">אין כרגע צוותים זמינים</li>}
+            {suggestions.length === 0 && <li className="text-xs text-ink-3">אין הצעה למשימה בתוכנית העירונית. הפרטים במסך הערכת מצב.</li>}
             {suggestions.slice(0, 3).map((s) => (
               <li key={s.resourceId} className="flex flex-wrap items-center gap-2 rounded-xl bg-green-wash/60 px-3 py-2">
                 <span className="text-sm font-medium text-ink">{s.nameHe}</span>
@@ -298,9 +333,9 @@ function TaskRow({ task }: { task: Task }) {
                 <Button
                   variant="secondary"
                   className="ms-auto h-7 rounded-lg px-2.5 text-xs"
-                  onClick={() => void run(() => handlingApi.assignTask(task.id, s.resourceId), `שובץ: ${s.nameHe}`).then((ok) => ok && setSuggestions(null))}
+                  onClick={() => void run(() => handlingApi.assignTask(task.id, s.resourceId, true), `שובץ: ${s.nameHe}`).then(() => setSuggestions(null))}
                 >
-                  שיבוץ
+                  אישור שיבוץ
                 </Button>
               </li>
             ))}
@@ -311,22 +346,40 @@ function TaskRow({ task }: { task: Task }) {
   );
 }
 
+function RequirementFields({ value, onChange }: { value: ResourceType[] | null; onChange: (value: ResourceType[] | null) => void }) {
+  return <fieldset>
+    <legend className="text-xs font-medium text-ink">סוגי משאב שמתאימים למשימה</legend>
+    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
+      {RESOURCE_TYPES.map((type) => <label className="inline-flex items-center gap-1.5" key={type}>
+        <input type="checkbox" checked={value?.includes(type) ?? false} onChange={(e) => {
+          const chosen = e.target.checked ? [...(value ?? []), type] : (value ?? []).filter((item) => item !== type);
+          onChange(chosen.length ? chosen : null);
+        }} /> {RESOURCE_TYPE_HE[type]}
+      </label>)}
+      <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={value?.length === 0}
+        onChange={(e) => onChange(e.target.checked ? [] : null)} /> לא נדרש משאב</label>
+    </div>
+  </fieldset>;
+}
+
 function NewTaskForm({ incidentId }: { incidentId: string }) {
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<Priority>("HIGH");
   const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [requirements, setRequirements] = useState<ResourceType[] | null>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     setBusy(true);
     const dueAt = due ? new Date(due).toISOString() : undefined;
-    const ok = await run(() => handlingApi.addTask({ incidentId, titleHe: title.trim(), priority, dueAt }), "המשימה נוספה");
+    const ok = await run(() => handlingApi.addTask({ incidentId, titleHe: title.trim(), priority, dueAt, requiredResourceTypes: requirements }), "המשימה נוספה");
     setBusy(false);
     if (ok) {
       setTitle("");
       setDue("");
+      setRequirements(null);
     }
   };
 
@@ -360,6 +413,10 @@ function NewTaskForm({ incidentId }: { incidentId: string }) {
       <Button type="submit" variant="primary" className="rounded-lg" disabled={busy || !title.trim()}>
         הוספת משימה
       </Button>
+      <details className="basis-full border-t border-line py-2 text-xs text-ink-2">
+        <summary className="cursor-pointer font-medium">דרישת משאב למשימה</summary>
+        <div className="mt-1.5"><RequirementFields value={requirements} onChange={setRequirements} /></div>
+      </details>
     </form>
   );
 }
@@ -406,14 +463,31 @@ export function ReportsPanel({ incident }: { incident: Incident }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                         <p className="font-medium text-ink [overflow-wrap:anywhere]">{r.title_he}</p>
-                        <bdi className="text-xs text-ink-3">{formatDateTime(r.occurred_at)}</bdi>
+                        <span className="text-xs text-ink-3">{r.occurred_at ? <>התחלה <Num>{formatDateTime(r.occurred_at)}</Num></> : "מועד התחלה לא ידוע"}</span>
                       </div>
                       {/* Untrusted external text: plain text only. */}
                       {r.description_he && <p className="mt-1 text-sm leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{r.description_he}</p>}
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-3">
                         <span>{src.label}</span>
+                        {r.event_type && (
+                          <>
+                            <span>{REPORT_EVENT_TYPE_HE[r.event_type]}{r.attack_type && ` · ${r.attack_type}`}</span>
+                            <span>סטטוס מדווח · {r.reported_status ? REPORTED_EVENT_STATUS_HE[r.reported_status] : "לא ידוע"}</span>
+                            <span>מקור מדווח · {r.reported_source ? REPORTED_SOURCE_HE[r.reported_source] : "לא ידוע"}</span>
+                            <span>רמת אימות מדווחת · {r.verification_level ? REPORTED_VERIFICATION_LEVEL_HE[r.verification_level] : "לא ידועה"}</span>
+                            <span>חומרה מדווחת · {r.reported_severity != null ? REPORTED_SEVERITY_HE[r.reported_severity] : "לא ידועה"}</span>
+                            {(r.impact_value != null || r.impact_unit) && (
+                              <span>
+                                היקף הפגיעה · {r.impact_value != null ? <Num>{r.impact_value}</Num> : "כמות לא ידועה"}
+                                {' '}{r.impact_unit ? REPORT_IMPACT_UNIT_HE[r.impact_unit] : "יחידה לא ידועה"}
+                              </span>
+                            )}
+                          </>
+                        )}
+                        {r.observed_at && <span>מועד תצפית · <Num>{formatDateTime(r.observed_at)}</Num></span>}
+                        {r.impact_basis && <span className="[overflow-wrap:anywhere]">בסיס ההשוואה · {r.impact_basis}</span>}
                         <span className="inline-flex items-center gap-1.5">
-                          אמינות
+                          משקל מקור
                           <span className="h-1.5 w-12 overflow-hidden rounded-full bg-sunken" aria-hidden>
                             <span className="block h-full rounded-full bg-ink-3" style={{ width: `${conf}%` }} />
                           </span>

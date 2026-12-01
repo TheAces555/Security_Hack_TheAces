@@ -29,7 +29,7 @@ export function ServicesOverview() {
       const keys = i.affected_service_keys.length ? i.affected_service_keys : [NO_SERVICE];
       for (const k of keys) byKey.set(k, [...(byKey.get(k) ?? []), i]);
     }
-    const sortIncidents = (list: Incident[]) => [...list].sort((a, b) => b.risk_score - a.risk_score);
+    const sortIncidents = (list: Incident[]) => [...list].sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1));
     const nodeRows: Row[] = serviceNodes.map((n) => ({ key: n.key, node: n, incidents: sortIncidents(byKey.get(n.key) ?? []) }));
     nodeRows.sort((a, b) => b.incidents.length - a.incidents.length || b.node!.criticality - a.node!.criticality || a.node!.name_he.localeCompare(b.node!.name_he, "he"));
     // Keys that are not (or no longer) service nodes still count, so no incident disappears.

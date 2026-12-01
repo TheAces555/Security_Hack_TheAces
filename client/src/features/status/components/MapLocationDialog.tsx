@@ -5,9 +5,8 @@ import { Link } from 'react-router';
 import { INCIDENT_STATUS_HE } from '@ccc/shared';
 import { incidentPath } from '../../../app/nav';
 import { useCityStore } from '../../../app/store';
+import { SEVERITY_META } from '../constants';
 import { SEVERITY_HEX, type PlacedIncident } from '../StatusMap';
-
-const SEVERITY_HE = { critical: 'קריטי', high: 'גבוה', medium: 'בינוני', low: 'נמוך' } as const;
 
 /**
  * Opened from a ring on the city map: where the incident is, on an embedded Google Map,
@@ -60,7 +59,7 @@ export function MapLocationDialog({ placed, onClose }: { placed: PlacedIncident;
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
               <span className="font-medium" style={{ color: SEVERITY_HEX[severity] }}>
-                {SEVERITY_HE[severity]}
+                {SEVERITY_META[severity].label}
               </span>
               <span>{INCIDENT_STATUS_HE[incident.status]}</span>
               <span className="inline-flex items-center gap-1">

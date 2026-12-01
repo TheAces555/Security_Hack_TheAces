@@ -7,24 +7,20 @@
 import clsx from "clsx";
 import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AGENCY_BOARD_HOURS, HANDLING_STATES, HANDLING_STATE_HE, type AgencyBoard, type AgencyBoardItem, type AgencyCityOption, type AgencyReportSubmission, type HandlingState } from "@ccc/shared";
+import { AGENCY_BOARD_HOURS, HANDLING_STATES, HANDLING_STATE_HE, REPORTED_SEVERITY_HE, type AgencyBoard, type AgencyBoardItem, type AgencyCityOption, type AgencyReportSubmission, type HandlingState } from "@ccc/shared";
 import { toast } from "../../app/toast.tsx";
 import { EmptyState, Panel } from "../../app/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { Num, formatDateTime } from "../../lib/format.tsx";
 import { AddEventModal, type EventFormValues } from "../status/components/AddEventModal.tsx";
-import { SEVERITY_META } from "../status/constants.ts";
+import { REPORTED_SEVERITY_TONE, SEVERITY_META } from "../status/constants.ts";
 import { toReportPayload } from "../status/data/live.ts";
 import "../status/status.css";
-import type { Severity } from "../status/types.ts";
 import { formatDuration } from "../status/utils/summary.ts";
 import { HourlyChart } from "./HourlyChart.tsx";
 import { byCity, perHour, sortItems, summarize, type CityRow } from "./stats.ts";
 
 const POLL_MS = 10_000;
-
-/** The four levels of the report form. 1 and 2 are both "low". */
-const SEVERITY_OF: Record<AgencyBoardItem["reportedSeverity"], Severity> = { 1: "low", 2: "low", 3: "medium", 4: "high", 5: "critical" };
 
 /** "older" is not a handling state: events from before the window that are still open. */
 type Tab = HandlingState | "older";
@@ -239,7 +235,7 @@ function EventTable({ tab, items, now }: { tab: Tab; items: AgencyBoardItem[]; n
         </thead>
         <tbody>
           {items.map((item) => {
-            const severity = SEVERITY_META[SEVERITY_OF[item.reportedSeverity]];
+            const severity = SEVERITY_META[item.reportedSeverity === null ? "unknown" : REPORTED_SEVERITY_TONE[item.reportedSeverity]];
             const Icon = severity.icon;
             const until = item.resolvedAt ? Date.parse(item.resolvedAt) : now.getTime();
             return (
@@ -258,7 +254,7 @@ function EventTable({ tab, items, now }: { tab: Tab; items: AgencyBoardItem[]; n
                 <td className={clsx(td, "whitespace-nowrap")}>
                   <span className={clsx("inline-flex items-center gap-1 text-xs font-medium", severity.ink)}>
                     <Icon aria-hidden className="size-3.5" />
-                    {severity.label}
+                    {item.reportedSeverity === null ? severity.label : REPORTED_SEVERITY_HE[item.reportedSeverity]}
                   </span>
                 </td>
                 <td className={clsx(td, "text-xs whitespace-nowrap text-ink-2")}>

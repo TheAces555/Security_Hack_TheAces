@@ -4,6 +4,13 @@ import type {
   Domain,
   IncidentStatus,
   Priority,
+  Report,
+  ReportEventType,
+  ReportImpactUnit,
+  ReportedEventStatus,
+  ReportedSource,
+  ReportedVerificationLevel,
+  ReportSeverity,
   ResourceType,
   Role,
   ServiceStatus,
@@ -18,6 +25,38 @@ export const DOMAIN_HE: Record<Domain, string> = {
   SECURITY: "ביטחון",
   EMERGENCY: "חירום",
   COMMUNICATIONS: "תקשורת",
+};
+
+export const REPORT_EVENT_TYPE_HE: Record<ReportEventType, string> = {
+  CYBER: "סייבר", POWER: "חשמל", WATER: "מים", COMMUNICATIONS: "תקשורת", TRANSPORT: "תחבורה",
+  FIRE: "שריפה", SECURITY: "ביטחון", INFRASTRUCTURE: "תקלה בתשתיות", OTHER: "אחר",
+};
+
+export function reportCategory(report: Report | undefined, domains: readonly Domain[]): string {
+  if (report?.domain === "CYBER") {
+    const attackType = report.attack_type ?? report.claims?.attack_type;
+    if (typeof attackType === "string" && attackType.trim()) return attackType.trim();
+  }
+  if (report?.event_type) return REPORT_EVENT_TYPE_HE[report.event_type];
+  return domains.map((domain) => DOMAIN_HE[domain]).join(", ") || "סוג אירוע לא ידוע";
+}
+
+export const REPORTED_EVENT_STATUS_HE: Record<ReportedEventStatus, string> = {
+  ACTIVE: "פעיל", CONTAINED: "נבלם", RESOLVED: "הסתיים", OPERATIONAL: "תקין",
+};
+
+export const REPORTED_SOURCE_HE: Record<ReportedSource, string> = {
+  FIELD_TEAM: "צוות שטח", MUNICIPAL_HOTLINE: "מוקד עירוני", SOC: "מוקד סייבר", MONITORING_SYSTEM: "מערכת ניטור",
+  RESIDENT: "תושב/ת", MUNICIPAL_DEPARTMENT: "מחלקה עירונית", EXTERNAL_AGENCY: "גוף חיצוני", OTHER: "מקור אחר",
+};
+
+export const REPORTED_VERIFICATION_LEVEL_HE: Record<ReportedVerificationLevel, string> = {
+  SUSPECTED: "חשד", REPORTED: "דווח וטרם אומת",
+};
+
+export const REPORT_IMPACT_UNIT_HE: Record<ReportImpactUnit, string> = {
+  PEOPLE: "אנשים", HOUSEHOLDS: "משקי בית", FACILITIES: "מתקנים", CONNECTIONS: "חיבורי שירות",
+  PERCENT: "אחוזים", KILOMETERS: "קילומטרים",
 };
 
 export const INCIDENT_STATUS_HE: Record<IncidentStatus, string> = {
@@ -98,21 +137,26 @@ export const ROLE_HE: Record<Role, string> = {
 
 /** Risk score → level. Thresholds are a prototype assumption owned by Team C. */
 export type RiskLevel = "critical" | "high" | "medium" | "low";
-export function riskLevel(score: number): RiskLevel {
+export type RiskDisplayLevel = RiskLevel | "unknown";
+export function riskLevel(score: number): RiskLevel;
+export function riskLevel(score: number | null): RiskDisplayLevel;
+export function riskLevel(score: number | null): RiskDisplayLevel {
+  if (score === null) return "unknown";
   if (score >= 80) return "critical";
   if (score >= 60) return "high";
   if (score >= 40) return "medium";
   return "low";
 }
-export const RISK_LEVEL_HE: Record<RiskLevel, string> = {
+export const RISK_LEVEL_HE: Record<RiskDisplayLevel, string> = {
   critical: "קריטי",
   high: "גבוה",
   medium: "בינוני",
   low: "נמוך",
+  unknown: "לא ידוע",
 };
 
 /** Reported severity 1–5, as the reporting agency sees it. */
-export const REPORTED_SEVERITY_HE: Record<1 | 2 | 3 | 4 | 5, string> = {
+export const REPORTED_SEVERITY_HE: Record<ReportSeverity, string> = {
   1: "מינורי",
   2: "נמוך",
   3: "בינוני",

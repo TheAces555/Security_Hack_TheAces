@@ -62,9 +62,18 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     row: 'bg-sky/[0.12] hover:bg-sky/[0.2]',
     rank: 3,
   },
+  unknown: {
+    label: 'לא ידועה',
+    icon: Info,
+    tag: 'border-line bg-paper text-muted',
+    ink: 'text-muted',
+    bar: 'bg-line',
+    row: 'hover:bg-paper',
+    rank: 4,
+  },
 };
 
-export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low'];
+export const REPORTED_SEVERITY_TONE = { 1: 'low', 2: 'low', 3: 'medium', 4: 'high', 5: 'critical' } as const;
 
 interface StatusMeta {
   label: string;
@@ -83,7 +92,7 @@ export const STATUS_META: Record<EventStatus, StatusMeta> = {
 export const STATUSES: EventStatus[] = ['received', 'in_progress', 'monitoring', 'resolved'];
 
 /** Attack types in the commander's language: what happened, never raw IPs or malware names. */
-export const CATEGORIES = [
+export const ATTACK_TYPES = [
   'כופר',
   'מניעת שירות (DoS)',
   'השבתת מערכות IoT',
