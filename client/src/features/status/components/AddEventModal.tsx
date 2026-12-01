@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { FilePlus, Sparkles, X } from 'lucide-react';
 import { scoreText } from '@ccc/shared';
 import { CATEGORIES, SEVERITIES, SEVERITY_META } from '../constants';
+import { LocationPicker } from '../../agency-portal/LocationPicker';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { NewEventInput, Severity } from '../types';
 import { nowLocalDateTime, validateNewEvent, type NewEventErrors } from '../utils/validation';
@@ -11,6 +12,8 @@ export type EventFormValues = Omit<NewEventInput, 'cityCode'>;
 interface Props {
   /** The city's service nodes; chosen keys go to the report's affected_asset_keys. */
   serviceOptions: Array<{ key: string; name: string }>;
+  /** Where the location map opens; null hides the map (city not loaded). */
+  cityCenter: { lat: number; lng: number; zoom: number } | null;
   onClose: () => void;
   onSubmit: (values: EventFormValues) => Promise<void>;
 }
@@ -23,12 +26,13 @@ const EMPTY: EventFormValues = {
   occurredAt: '',
   description: '',
   affectedServices: [],
+  pin: null,
 };
 
 const inputCls =
   'w-full rounded-xl border bg-white px-3 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-sky/60 aria-[invalid=true]:border-ember aria-[invalid=true]:bg-ember-soft/40';
 
-export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
+export function AddEventModal({ serviceOptions, cityCenter, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<EventFormValues>(() => ({ ...EMPTY, occurredAt: nowLocalDateTime() }));
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -171,6 +175,16 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
                 />
               </Field>
             </div>
+
+            {cityCenter && (
+              // A group, not a <label>: a label would forward map clicks to its first input.
+              <div role="group" aria-labelledby={fid('pin')}>
+                <p id={fid('pin')} className="mb-1.5 text-sm font-medium text-ink">
+                  מיקום מדויק על המפה <span className="font-normal text-muted">(לא חובה)</span>
+                </p>
+                <LocationPicker center={cityCenter} value={values.pin ?? null} onChange={(p) => set('pin', p)} />
+              </div>
+            )}
 
             <Field id={fid('occurredAt')} label="מועד התקיפה" required error={errors.occurredAt}>
               <input

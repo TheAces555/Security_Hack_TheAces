@@ -56,6 +56,8 @@ export function useStatusData() {
       titleHe: v.title.trim(),
       descriptionHe: v.description?.trim() || undefined,
       areaName: v.location.trim(),
+      lat: v.pin?.lat,
+      lng: v.pin?.lng,
       affectedAssetKeys: v.affectedServices ?? [],
       reportedSeverity: REPORTED_SEVERITY[v.severity],
       claims: { attack_type: v.category },

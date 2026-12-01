@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import { GitBranch, Sparkles, Target, TriangleExclamationPoint, type LucideIcon } from 'lucide-react';
 import { CARD } from '../constants';
-import { useFoldState } from '../hooks/useFoldState';
 import type { StatusOverview } from '../types';
-import { FoldBody, FoldToggle } from './Fold';
 import { RelativeTime } from './RelativeTime';
 
 /** Renders "{percent}" inside the text as a <bdi>-wrapped percentage. */
@@ -19,7 +17,6 @@ function withPercent(template: string, percent: number) {
 }
 
 export function AiInsights({ insights, now }: { insights: NonNullable<StatusOverview['aiInsights']>; now: number }) {
-  const { folded, toggle } = useFoldState('ai');
   const risk = insights.riskAssessment;
   const items: Array<{ id: string; label: string; icon: LucideIcon; tone: string; body: ReactNode }> = [
     ...(risk
@@ -32,7 +29,7 @@ export function AiInsights({ insights, now }: { insights: NonNullable<StatusOver
   ];
 
   return (
-    <section aria-labelledby="ai-title" className={`st-reveal px-5 py-3 ${CARD}`} style={{ ['--i' as string]: 5 }}>
+    <section aria-labelledby="ai-title" className={`px-5 py-4 shadow-card ${CARD}`}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="ai-title" className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-ink">
           <Sparkles aria-hidden className="size-4 text-muted" />
@@ -41,10 +38,8 @@ export function AiInsights({ insights, now }: { insights: NonNullable<StatusOver
             עודכן <RelativeTime iso={insights.updatedAt} now={now} />
           </span>
         </h2>
-        <FoldToggle folded={folded} onToggle={toggle} controls="ai-body" label="תובנות AI" />
       </div>
 
-      <FoldBody id="ai-body" folded={folded}>
         <ul className="mt-2 grid gap-3 md:grid-cols-3 md:gap-0">
           {items.map((item) => {
             const Icon = item.icon;
@@ -59,8 +54,7 @@ export function AiInsights({ insights, now }: { insights: NonNullable<StatusOver
             );
           })}
         </ul>
-        <p className="mt-3 mb-1 text-[11px] text-muted">הצעה בלבד, ההחלטה בידי המפקד</p>
-      </FoldBody>
+        <p className="mt-3 text-[11px] text-muted">הצעה בלבד, ההחלטה בידי המפקד</p>
     </section>
   );
 }

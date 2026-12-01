@@ -41,6 +41,8 @@ export interface NewEventInput {
   description?: string;
   /** Service node keys. */
   affectedServices?: string[];
+  /** Exact point picked on the map; optional. The text `location` stays as the area name. */
+  pin?: { lat: number; lng: number } | null;
 }
 
 
@@ -52,7 +54,8 @@ export interface StatusOverview {
   systemUptimePercent: number;
   /** Today's average handling time; null until an incident received today is resolved. */
   responseTime: { averageMs: number; count: number } | null;
-  sectorLoad: Array<{ id: string; label: string; percent: number }>;
+  /** Share of the open incidents' damage per service; percents sum to 100. count = open incidents hitting it. */
+  sectorLoad: Array<{ id: string; label: string; count: number; percent: number }>;
   /** From the latest briefing (Team C). null until one exists. */
   aiInsights: {
     updatedAt: string; // ISO

@@ -216,3 +216,81 @@
     display: none;
   }
 }
+
+/* Event quick-view window: rises slightly and fades in; leaves faster than it came. */
+.st-quick {
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+.st-quick[open] {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .st-quick[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+.st-quick[data-leaving] {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  transition-duration: 150ms;
+}
+.st-quick::backdrop {
+  transition: opacity 220ms var(--ease-out);
+  opacity: 1;
+}
+@starting-style {
+  .st-quick[open]::backdrop {
+    opacity: 0;
+  }
+}
+.st-quick[data-leaving]::backdrop {
+  opacity: 0;
+  transition-duration: 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Fade only, no movement. */
+  .st-quick,
+  .st-quick[data-leaving] {
+    transform: none;
+  }
+  @starting-style {
+    .st-quick[open] {
+      transform: none;
+    }
+  }
+}
+
+/* City map: a quiet, label-free base map that reads as part of the screen. */
+.st-map.leaflet-container {
+  background: var(--color-paper, #f7f8f4);
+}
+.st-map .leaflet-tile-pane {
+  filter: grayscale(1) sepia(0.12) contrast(0.85) brightness(1.04);
+  opacity: 0.6;
+}
+.st-map .leaflet-interactive {
+  cursor: pointer;
+}
+.st-map .leaflet-control-zoom {
+  border: 1px solid var(--color-line, #e3e6df);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgb(38 51 45 / 0.08);
+}
+.st-map .leaflet-control-zoom a {
+  width: 32px;
+  height: 32px;
+  line-height: 30px;
+  color: #3c4a42;
+  border-color: var(--color-line, #e3e6df);
+}
+.st-map .leaflet-control-attribution {
+  background: transparent;
+  font-size: 10px;
+  color: #8a948e;
+}
+.st-map .leaflet-control-attribution a {
+  color: inherit;
+}

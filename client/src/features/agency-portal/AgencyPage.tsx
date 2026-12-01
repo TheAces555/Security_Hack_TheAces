@@ -4,7 +4,7 @@
  * The server re-checks everything: the city list here is only a convenience.
  */
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { DOMAINS, DOMAIN_HE, REPORTED_SEVERITY_HE, type AgencyCityOption, type AgencyReportSubmission, type Domain, type Report } from "@ccc/shared";
 import { useAuth } from "../../app/auth.ts";
 import { toast } from "../../app/toast.tsx";
@@ -26,13 +26,26 @@ function localNow(): string {
 
 const inputCls = "h-9 rounded-md border border-line-strong bg-surface px-3 text-ink focus:border-green-ink focus:outline-none";
 
-function Field({ label, optional, children }: { label: string; optional?: boolean; children: ReactNode }) {
-  return (
+/**
+ * A form row. `group` renders a <div role="group"> instead of a <label>: a label forwards every click
+ * inside it to its first button, so a map (or anything with its own buttons) must never sit in one.
+ */
+function Field({ label, optional, group, children }: { label: string; optional?: boolean; group?: boolean; children: ReactNode }) {
+  const id = useId();
+  const caption = (
+    <span id={id} className="text-ink-2">
+      {label}
+      {optional && <span className="ms-1 text-xs text-ink-3">(רשות)</span>}
+    </span>
+  );
+  return group ? (
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5 text-sm">
+      {caption}
+      {children}
+    </div>
+  ) : (
     <label className="flex flex-col gap-1.5 text-sm">
-      <span className="text-ink-2">
-        {label}
-        {optional && <span className="ms-1 text-xs text-ink-3">(רשות)</span>}
-      </span>
+      {caption}
       {children}
     </label>
   );
@@ -243,22 +256,8 @@ function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: ()
 
       {city && (
         <>
-          <Field label="מיקום" optional>
-            <div className="h-56 overflow-hidden rounded-md border border-line-strong">
-              <LocationPicker key={city.cityCode} center={city.center} value={location} onChange={setLocation} />
-            </div>
-            <span className="text-xs text-ink-3">
-              {location ? (
-                <>
-                  נבחר מיקום: <Num>{location.lat.toFixed(4)}, {location.lng.toFixed(4)}</Num>{" "}
-                  <button type="button" className="underline" onClick={() => setLocation(null)}>
-                    ניקוי
-                  </button>
-                </>
-              ) : (
-                "לחיצה על המפה מסמנת את מיקום האירוע"
-              )}
-            </span>
+          <Field label="מיקום מדויק" optional group>
+            <LocationPicker key={city.cityCode} center={city.center} value={location} onChange={setLocation} />
           </Field>
           <Field label="שם האזור" optional>
             <input maxLength={200} value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder="שכונה, רחוב או מתקן" className={inputCls} />
