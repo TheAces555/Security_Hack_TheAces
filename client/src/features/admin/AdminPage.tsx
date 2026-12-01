@@ -25,6 +25,7 @@ import { Button, EmptyState, Panel } from "../../app/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { Num, formatDateTime } from "../../lib/format.tsx";
 import { CenterPicker } from "./CenterPicker.tsx";
+import { DeleteCity } from "./DeleteCity.tsx";
 import { ConfirmDelete } from "./Dialog.tsx";
 import { EditAgency, EditCity, EditUser } from "./EditDialogs.tsx";
 import { Field, FormError, inputCls, useSubmit } from "./form.tsx";
@@ -75,10 +76,10 @@ export function AdminPage() {
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={clsx("rounded-sm px-4 py-1.5 text-sm transition-colors", tab === t.id ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
+              className={clsx("inline-flex items-center gap-2 rounded-sm px-4 py-1.5 text-sm transition-colors", tab === t.id ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
             >
               {t.label}
-              {data && <Num className="ms-2 text-xs opacity-70">{t.id === "cities" ? data.cities.length : t.id === "agencies" ? data.agencies.length : data.users.length}</Num>}
+              {data && <Num className="text-xs opacity-70">{t.id === "cities" ? data.cities.length : t.id === "agencies" ? data.agencies.length : data.users.length}</Num>}
             </button>
           ))}
         </div>
@@ -189,19 +190,7 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
       </Panel>
 
       {editing && <EditCity city={editing} onClose={() => setEditing(null)} reload={reload} />}
-      {deleting && (
-        <ConfirmDelete
-          title={`למחוק את ${deleting.name_he} (${deleting.city_code})?`}
-          onClose={() => setDeleting(null)}
-          onConfirm={async () => {
-            await api.post(`/admin/cities/${deleting.id}/delete`);
-            toast("העיר נמחקה", { tone: "success" });
-            await reload();
-          }}
-        >
-          אפשר למחוק רק עיר בלי משתמשים, דיווחים ואירועים. יימחקו גם השירותים, המשאבים והרשאות הדיווח שלה. לא ניתן לבטל.
-        </ConfirmDelete>
-      )}
+      {deleting && <DeleteCity city={deleting} onClose={() => setDeleting(null)} reload={reload} />}
 
       <Panel title="הקמת עיר">
         <form onSubmit={submit} className="flex flex-col gap-4 p-4">

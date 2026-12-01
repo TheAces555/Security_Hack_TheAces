@@ -13,6 +13,7 @@ import {
   type AdminAgency,
   type AdminApiKey,
   type AdminCity,
+  type AdminCityContents,
   type AdminIncidentRow,
   type AdminOverview,
   type AdminUser,
@@ -428,6 +429,87 @@ adminRouter.post(
     if (error) throw new Error(error.message);
     if (!data) throw notFound("City not found");
     await log(req, "admin.city.delete", true, { city_id: id, ...data });
+    res.json({ id, deleted: true });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Full city deletion (city and everything in it)
+// ---------------------------------------------------------------------------
+
+async function cityContents(id: string): Promise<AdminCityContents & { userIds: string[] }> {
+  const client = db();
+  const { data: city, error } = await client.from("cities").select("city_code, name_he").eq("id", id).maybeSingle<{ city_code: string; name_he: string }>();
+  if (error) throw new Error(error.message);
+  if (!city) throw notFound("City not found");
+  const count = async (table: string) => {
+    const r = await client.from(table).select("*", { count: "exact", head: true }).eq("city_id", id);
+    if (r.error) throw new Error(`count ${table}: ${r.error.message}`);
+    return r.count ?? 0;
+  };
+  // Administrators are never deleted with a city, even if one was linked to it.
+  const profiles = must(
+    await client.from("profiles").select("user_id, full_name").eq("city_id", id).in("role", ["city_commander", "city_operator"]),
+    "city users",
+  ) as { user_id: string; full_name: string }[];
+  const authUsers = await listAuthUsers();
+  const [reports, incidents, tasks, services, resources] = await Promise.all(["reports", "incidents", "tasks", "service_nodes", "resources"].map(count)) as [number, number, number, number, number];
+  return {
+    ...city,
+    userIds: profiles.map((p) => p.user_id),
+    users: profiles.map((p) => ({ full_name: p.full_name, email: authUsers.get(p.user_id)?.email ?? null })),
+    reports,
+    incidents,
+    tasks,
+    services,
+    resources,
+  };
+}
+
+adminRouter.get(
+  "/admin/cities/:id/contents",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const { userIds: _ids, ...body } = await cityContents(id);
+    res.json(body satisfies AdminCityContents);
+  }),
+);
+
+/**
+ * Irreversible. The caller must repeat the city's code, so a wrong id cannot wipe a city.
+ * Not a single transaction: users go first (the database refuses to delete a city that still has
+ * them). If a step fails, running it again finishes the job.
+ */
+adminRouter.post(
+  "/admin/cities/:id/purge",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const { confirm_code } = validate(z.object({ confirm_code: z.string() }).strict(), req.body);
+    const contents = await cityContents(id);
+    const { userIds, users, ...summary } = contents;
+    const details = { city_id: id, ...summary, users: users.length };
+    if (confirm_code !== contents.city_code) {
+      await log(req, "admin.city.purge", false, { ...details, reason: "wrong confirmation code" });
+      throw new HttpError(400, "CONFIRMATION_MISMATCH", "המזהה שהוקלד לא תואם למזהה העיר");
+    }
+
+    const client = db();
+    // An admin linked to this city is only unlinked.
+    must(await client.from("profiles").update({ city_id: null }).eq("city_id", id).eq("role", "admin"), "unlink admins");
+    for (const userId of userIds) {
+      const { error } = await client.auth.admin.deleteUser(userId);
+      if (error) {
+        await log(req, "admin.city.purge", false, { ...details, reason: `user delete failed: ${error.message}` });
+        throw new HttpError(502, "PURGE_INCOMPLETE", "מחיקת אחד המשתמשים נכשלה. העיר לא נמחקה. נסו שוב");
+      }
+    }
+    // Incidents, reports, tasks, timeline, services, resources and authorisations cascade.
+    const { error } = await client.from("cities").delete().eq("id", id);
+    if (error) {
+      await log(req, "admin.city.purge", false, { ...details, reason: error.message });
+      throw new HttpError(502, "PURGE_INCOMPLETE", "המשתמשים נמחקו אבל מחיקת העיר נכשלה. נסו שוב");
+    }
+    await log(req, "admin.city.purge", true, details);
     res.json({ id, deleted: true });
   }),
 );

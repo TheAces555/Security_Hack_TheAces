@@ -222,3 +222,16 @@ export interface AdminIncidentRow {
   status: import("./types.ts").IncidentStatus;
   created_at: string;
 }
+
+/** GET /api/admin/cities/:id/contents: what a full city deletion would remove. */
+export interface AdminCityContents {
+  city_code: string;
+  name_he: string;
+  /** Accounts that will be deleted (city commanders and operators). */
+  users: { full_name: string; email: string | null }[];
+  reports: number;
+  incidents: number;
+  tasks: number;
+  services: number;
+  resources: number;
+}
