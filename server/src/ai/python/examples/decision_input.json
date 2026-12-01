@@ -1,0 +1,141 @@
+{
+  "scenario_id": "SYN-001",
+  "synthetic": true,
+  "event_ids": [
+    "E1",
+    "E2",
+    "E3"
+  ],
+  "extracted_report": {
+    "events": [
+      {
+        "type": "power_outage",
+        "source": "field_team",
+        "status": "active",
+        "verification_status": "verified",
+        "affected_infrastructure": "electricity",
+        "description": "צוות שטח אימת הפסקת חשמל במתחם הדגמה א׳.",
+        "evidence": "צוות שטח אימת הפסקת חשמל במתחם הדגמה א׳."
+      },
+      {
+        "type": "water_failure",
+        "source": "municipal_hotline",
+        "status": "active",
+        "verification_status": "reported",
+        "affected_infrastructure": "water",
+        "description": "התקבל דיווח על ירידת לחץ מים במתחם א׳.",
+        "evidence": "התקבל דיווח על ירידת לחץ מים במתחם א׳."
+      },
+      {
+        "type": "cyber_incident",
+        "source": "soc",
+        "status": "suspected",
+        "verification_status": "suspected",
+        "affected_infrastructure": "communication",
+        "description": "מוקד סייבר דיווח על חשד לאירוע במערכת תקשורת.",
+        "evidence": "מוקד סייבר דיווח על חשד לאירוע במערכת תקשורת."
+      }
+    ]
+  },
+  "fusion": [
+    {
+      "finding_id": "F1",
+      "event_ids": [
+        "E1"
+      ],
+      "summary": "הפסקת חשמל אומתה בתרחיש.",
+      "certainty": "verified"
+    },
+    {
+      "finding_id": "F2",
+      "event_ids": [
+        "E2"
+      ],
+      "summary": "דיווח מים טרם אומת.",
+      "certainty": "reported"
+    },
+    {
+      "finding_id": "F3",
+      "event_ids": [
+        "E3"
+      ],
+      "summary": "חשד סייבר בלבד.",
+      "certainty": "suspected"
+    }
+  ],
+  "ranking": [
+    {
+      "event_id": "E1",
+      "rank": 1,
+      "score": 0.85
+    },
+    {
+      "event_id": "E2",
+      "rank": 2,
+      "score": 0.7
+    },
+    {
+      "event_id": "E3",
+      "rank": 3,
+      "score": 0.6
+    }
+  ],
+  "dependencies": [
+    {
+      "dependency_id": "D1",
+      "from_event_id": "E1",
+      "affected_infrastructure": "water",
+      "status": "possible"
+    }
+  ],
+  "allocations": [
+    {
+      "allocation_id": "A1",
+      "event_id": "E1",
+      "resource_id": "DEMO-TEAM-1",
+      "units": 1,
+      "status": "proposed"
+    },
+    {
+      "allocation_id": "A2",
+      "event_id": "E2",
+      "resource_id": "DEMO-TEAM-2",
+      "units": 1,
+      "status": "unavailable"
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "P1",
+      "event_ids": [
+        "E1",
+        "E2"
+      ],
+      "kind": "verify",
+      "action": "לבקש בדיקה מוסמכת של תלות החשמל והמים ומצב הגיבוי."
+    },
+    {
+      "candidate_id": "P2",
+      "event_ids": [
+        "E3"
+      ],
+      "kind": "verify",
+      "action": "להעביר את החשד לבחינת גורם הסייבר המוסמך ולאמת את הדיווח."
+    },
+    {
+      "candidate_id": "P3",
+      "event_ids": [
+        "E1"
+      ],
+      "kind": "review_allocation",
+      "allocation_id": "A1",
+      "action": "להציג את הצעת הקצאת הצוות למנהל האירוע לבדיקת התאמה וזמינות."
+    }
+  ],
+  "missing_information": [
+    "מצב גיבוי חשמל בפועל",
+    "אימות דיווח המים",
+    "אימות החשד לסייבר",
+    "אישור זמינות ובטיחות הצוות"
+  ]
+}

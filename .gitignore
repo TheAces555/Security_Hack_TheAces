@@ -10,3 +10,9 @@ dist/
 .env.*
 !.env.example
 .vercel
+
+# Python AI engine (server/src/ai/python)
+.venv/
+__pycache__/
+*.pyc
+crisismind_rag_cache/
