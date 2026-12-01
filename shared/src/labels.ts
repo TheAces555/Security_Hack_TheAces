@@ -119,3 +119,9 @@ export const REPORTED_SEVERITY_HE: Record<1 | 2 | 3 | 4 | 5, string> = {
   4: "גבוה",
   5: "קריטי",
 };
+
+export const HANDLING_STATE_HE: Record<import("./api.ts").HandlingState, string> = {
+  untreated: "לא טופל",
+  in_progress: "בטיפול",
+  handled: "טופל",
+};

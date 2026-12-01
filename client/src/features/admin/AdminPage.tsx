@@ -5,23 +5,29 @@
  */
 import clsx from "clsx";
 import { Check, Copy } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AGENCY_CATEGORIES,
   AGENCY_CATEGORY_HE,
   ROLE_HE,
   type AdminAgency,
+  type AdminCity,
+  type AdminUser,
   type AdminOverview,
   type AgencyCategory,
   type CreatedUserResponse,
   type IssuedKeyResponse,
   type Role,
 } from "@ccc/shared";
+import { useAuth } from "../../app/auth.ts";
 import { toast } from "../../app/toast.tsx";
 import { Button, EmptyState, Panel } from "../../app/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { Num, formatDateTime } from "../../lib/format.tsx";
 import { CenterPicker } from "./CenterPicker.tsx";
+import { ConfirmDelete } from "./Dialog.tsx";
+import { EditAgency, EditCity, EditUser } from "./EditDialogs.tsx";
+import { Field, FormError, inputCls, useSubmit } from "./form.tsx";
 
 type Tab = "cities" | "agencies" | "users";
 const TABS: { id: Tab; label: string }[] = [
@@ -129,44 +135,6 @@ function SecretBox({ secret, onClose }: { secret: Secret; onClose: () => void })
 }
 
 // ---------------------------------------------------------------------------
-// Form helpers
-// ---------------------------------------------------------------------------
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="text-ink-2">{label}</span>
-      {children}
-      {hint && <span className="text-xs text-ink-3">{hint}</span>}
-    </label>
-  );
-}
-
-const inputCls = "h-9 rounded-md border border-line-strong bg-surface px-3 text-ink focus:border-green-ink focus:outline-none";
-
-function useSubmit(fn: () => Promise<void>) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "הפעולה נכשלה");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, submit };
-}
-
-function FormError({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="text-sm text-status-down">{error}</p> : null;
-}
-
-// ---------------------------------------------------------------------------
 // Cities
 // ---------------------------------------------------------------------------
 
@@ -174,6 +142,8 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
   const [name, setName] = useState("");
   const [center, setCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [zoom, setZoom] = useState(13);
+  const [editing, setEditing] = useState<AdminCity | null>(null);
+  const [deleting, setDeleting] = useState<AdminCity | null>(null);
   const { busy, error, submit } = useSubmit(async () => {
     if (!center) throw new Error("יש לבחור את מרכז העיר במפה");
     const city = await api.post<{ city_code: string; name_he: string }>("/admin/cities", { name_he: name, center_lat: center.lat, center_lng: center.lng, default_zoom: zoom });
@@ -196,6 +166,9 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
                 <th className="px-4 py-2 text-start font-normal">עיר</th>
                 <th className="px-4 py-2 text-start font-normal">משתמשים</th>
                 <th className="px-4 py-2 text-start font-normal">גופים מורשים</th>
+                <th className="px-4 py-2">
+                  <span className="sr-only">פעולות</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -205,12 +178,30 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
                   <td className="px-4 py-2.5 font-medium">{c.name_he}</td>
                   <td className="px-4 py-2.5"><Num>{c.user_count}</Num></td>
                   <td className="px-4 py-2.5"><Num>{c.agency_count}</Num></td>
+                  <td className="px-4 py-2.5">
+                    <RowActions name={c.name_he} onEdit={() => setEditing(c)} onDelete={() => setDeleting(c)} />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Panel>
+
+      {editing && <EditCity city={editing} onClose={() => setEditing(null)} reload={reload} />}
+      {deleting && (
+        <ConfirmDelete
+          title={`למחוק את ${deleting.name_he} (${deleting.city_code})?`}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await api.post(`/admin/cities/${deleting.id}/delete`);
+            toast("העיר נמחקה", { tone: "success" });
+            await reload();
+          }}
+        >
+          אפשר למחוק רק עיר בלי משתמשים, דיווחים ואירועים. יימחקו גם השירותים, המשאבים והרשאות הדיווח שלה. לא ניתן לבטל.
+        </ConfirmDelete>
+      )}
 
       <Panel title="הקמת עיר">
         <form onSubmit={submit} className="flex flex-col gap-4 p-4">
@@ -321,6 +312,8 @@ function AgenciesTab({ data, reload, showSecret }: { data: AdminOverview; reload
 
 function AgencyDetails({ agency, data, reload, showSecret }: { agency: AdminAgency; data: AdminOverview; reload: () => Promise<void>; showSecret: (s: Secret) => void }) {
   const [cityIds, setCityIds] = useState<string[]>(agency.city_ids);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [label, setLabel] = useState("");
   const keys = data.keys.filter((k) => k.agency_id === agency.id);
   const dirty = cityIds.length !== agency.city_ids.length || cityIds.some((c) => !agency.city_ids.includes(c));
@@ -403,9 +396,31 @@ function AgencyDetails({ agency, data, reload, showSecret }: { agency: AdminAgen
         <FormError error={issue.error} />
       </div>
 
-      <Button variant="quiet" className="self-start text-xs" onClick={() => void toggleActive()}>
-        {agency.active ? "השבתת הגוף (חוסם דיווחים ומשתמשים)" : "הפעלת הגוף מחדש"}
-      </Button>
+      <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+        <Button className="h-8 text-xs" onClick={() => setEditing(true)}>
+          עריכת שם
+        </Button>
+        <Button variant="quiet" className="h-8 text-xs" onClick={() => void toggleActive()}>
+          {agency.active ? "השבתת הגוף (חוסם דיווחים ומשתמשים)" : "הפעלת הגוף מחדש"}
+        </Button>
+        <Button variant="quiet" className="ms-auto h-8 text-xs !text-status-down" onClick={() => setDeleting(true)}>
+          מחיקת הגוף
+        </Button>
+      </div>
+      {editing && <EditAgency agency={agency} onClose={() => setEditing(false)} reload={reload} />}
+      {deleting && (
+        <ConfirmDelete
+          title={`למחוק את ${agency.name_he} (${agency.agency_code})?`}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await api.post(`/admin/agencies/${agency.id}/delete`);
+            toast("הגוף נמחק", { tone: "success" });
+            await reload();
+          }}
+        >
+          אפשר למחוק רק גוף בלי דיווחים ובלי משתמשים. יימחקו גם הרשאות הדיווח ומפתחות ה-API שלו. לא ניתן לבטל.
+        </ConfirmDelete>
+      )}
     </div>
   );
 }
@@ -421,6 +436,11 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState<Role>("city_commander");
   const [orgId, setOrgId] = useState("");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<Role | "">("");
+  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const myId = useAuth((s) => s.me?.profile.user_id);
   const needsCity = role === "city_commander" || role === "city_operator";
   const needsAgency = role === "agency_user";
 
@@ -462,9 +482,26 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
     }
   }
 
+  const term = search.trim().toLowerCase();
+  const visible = data.users.filter(
+    (u) => (!roleFilter || u.role === roleFilter) && (!term || `${u.full_name} ${u.email ?? ""} ${org(u)}`.toLowerCase().includes(term)),
+  );
+
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Panel title="משתמשים">
+        <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
+          <input aria-label="חיפוש משתמש" placeholder="חיפוש לפי שם, אימייל, עיר או גוף" value={search} onChange={(e) => setSearch(e.target.value)} className={clsx(inputCls, "min-w-48 flex-1 text-sm")} />
+          <select aria-label="סינון לפי תפקיד" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as Role | "")} className={clsx(inputCls, "text-sm")}>
+            <option value="">כל התפקידים</option>
+            {CREATABLE_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_HE[r]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {visible.length === 0 && <EmptyState>לא נמצאו משתמשים שמתאימים לחיפוש</EmptyState>}
         <table className="w-full text-sm">
           <thead className="text-xs text-ink-3">
             <tr className="border-b border-line">
@@ -474,24 +511,33 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
             </tr>
           </thead>
           <tbody>
-            {data.users.map((u) => (
+            {visible.map((u) => (
               <tr key={u.user_id} className="border-b border-line last:border-b-0">
                 <td className="px-4 py-2.5">
                   <p className={clsx("font-medium", u.banned && "text-ink-3 line-through")}>{u.full_name}</p>
                   <p dir="ltr" className="text-end text-xs text-ink-3">{u.email}</p>
+                  <p className="text-xs text-ink-3">{u.last_sign_in_at ? <>כניסה אחרונה <Num>{formatDateTime(u.last_sign_in_at)}</Num></> : "עוד לא נכנס"}</p>
                 </td>
                 <td className="px-4 py-2.5">
                   <p>{ROLE_HE[u.role]}</p>
                   <p className="text-xs text-ink-3">{org(u)}</p>
                 </td>
                 <td className="px-4 py-2.5 text-end">
-                  <div className="flex justify-end gap-1">
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <Button className="h-7 px-2 text-xs" onClick={() => setEditing(u)}>
+                      עריכה
+                    </Button>
                     <Button variant="quiet" className="h-7 px-2 text-xs" onClick={() => void act(`/admin/users/${u.user_id}/reset-password`, {}, "", u.email ?? "")}>
                       איפוס סיסמה
                     </Button>
                     <Button variant="quiet" className="h-7 px-2 text-xs" onClick={() => void act(`/admin/users/${u.user_id}/disable`, { disabled: !u.banned }, u.banned ? "המשתמש הופעל" : "המשתמש הושבת")}>
                       {u.banned ? "הפעלה" : "השבתה"}
                     </Button>
+                    {u.user_id !== myId && (
+                      <Button variant="quiet" className="h-7 px-2 text-xs !text-status-down" onClick={() => setDeleting(u)}>
+                        מחיקה
+                      </Button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -499,6 +545,21 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
           </tbody>
         </table>
       </Panel>
+
+      {editing && <EditUser user={editing} data={data} onClose={() => setEditing(null)} reload={reload} />}
+      {deleting && (
+        <ConfirmDelete
+          title={`למחוק את המשתמש ${deleting.full_name}?`}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await api.post(`/admin/users/${deleting.user_id}/delete`);
+            toast("המשתמש נמחק", { tone: "success" });
+            await reload();
+          }}
+        >
+          <bdi dir="ltr">{deleting.email}</bdi> לא יוכל להיכנס יותר. דיווחים והיסטוריה נשמרים. לא ניתן לבטל. כדי לחסום זמנית עדיף "השבתה".
+        </ConfirmDelete>
+      )}
 
       <Panel title="פתיחת משתמש">
         <form onSubmit={submit} className="flex flex-col gap-4 p-4">
@@ -555,6 +616,19 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
           </Button>
         </form>
       </Panel>
+    </div>
+  );
+}
+
+function RowActions({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <div className="flex justify-end gap-1">
+      <Button className="h-7 px-2 text-xs" aria-label={`עריכת ${name}`} onClick={onEdit}>
+        עריכה
+      </Button>
+      <Button variant="quiet" className="h-7 px-2 text-xs !text-status-down" aria-label={`מחיקת ${name}`} onClick={onDelete}>
+        מחיקה
+      </Button>
     </div>
   );
 }

@@ -70,4 +70,6 @@ If a contract must change, update this file **in the same commit** and tell all 
 - Agency code: `AGENCY_CODE_PATTERN` (`SECUR00000`). Category = first 5 letters (`AGENCY_CATEGORIES`, Hebrew in `AGENCY_CATEGORY_HE`).
 - Codes are allocated by the database functions `create_city` and `create_agency` (004_identifiers.sql), called only by `/api/admin/*`.
 - Admin routes (role `admin` only): `GET /admin/overview`, `POST /admin/cities`, `POST /admin/cities/:id`, `POST /admin/agencies`, `POST /admin/agencies/:id`, `POST /admin/agencies/:id/access`, `POST /admin/agencies/:id/keys`, `POST /admin/keys/:id/revoke`, `POST /admin/users`, `POST /admin/users/:id/disable`, `POST /admin/users/:id/reset-password`.
-- Client route `/admin` (admin only).
+- Edit / delete (admin only): `POST /admin/users/:id` (full user fields; cannot change own role), `POST /admin/users/:id/delete` (not yourself, not the last admin), `POST /admin/agencies/:id/delete` (only with no reports and no users), `POST /admin/cities/:id/delete` (only with no users, reports or incidents). Renames use the existing `POST /admin/cities/:id` and `POST /admin/agencies/:id`.
+- Situation (admin only, read only): `GET /admin/situation` → `AdminSituation`; `GET /admin/incidents?cityId=|agencyId=` → `AdminIncidentRow[]` (titles, scores, statuses; never report descriptions).
+- Client routes `/admin/situation` (admin home) and `/admin`.

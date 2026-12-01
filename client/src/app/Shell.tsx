@@ -76,7 +76,12 @@ export function Shell() {
   useCityRealtime(city);
   const isAgency = me?.profile.role === "agency_user";
   const isAdmin = me?.profile.role === "admin";
-  const nav = isAdmin ? [{ to: "/admin", label: "ניהול מערכת" }] : isAgency ? [{ to: "/agency", label: "דיווח לעירייה" }] : CITY_NAV;
+  const nav = isAdmin
+    ? [
+        { to: "/admin/situation", label: "מצב כללי" },
+        { to: "/admin", label: "ניהול מערכת", end: true },
+      ]
+    : isAgency ? [{ to: "/agency", label: "דיווח לעירייה" }] : CITY_NAV;
 
   return (
     <div className="flex h-full flex-col">
@@ -101,6 +106,7 @@ export function Shell() {
             <NavLink
               key={n.to}
               to={n.to}
+              end={"end" in n}
               className={({ isActive }) =>
                 clsx(
                   "relative flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors",

@@ -13,6 +13,7 @@ import {
   type AdminAgency,
   type AdminApiKey,
   type AdminCity,
+  type AdminIncidentRow,
   type AdminOverview,
   type AdminUser,
   type CreatedUserResponse,
@@ -23,6 +24,7 @@ import { generateApiKey, hashApiKey, requireAdmin } from "../core/auth.ts";
 import { db, must } from "../core/db.ts";
 import { asyncRoute, HttpError, notFound, validate } from "../core/errors.ts";
 import { cityRateLimit } from "../core/rateLimit.ts";
+import { buildSituation, type SituationInput } from "./situation.ts";
 
 export const adminRouter = Router();
 adminRouter.use("/admin", requireAdmin, cityRateLimit);
@@ -110,12 +112,15 @@ adminRouter.get(
 // Cities
 // ---------------------------------------------------------------------------
 
-const CityInput = z.object({
+const cityFields = {
   name_he: z.string().trim().min(2).max(80),
   center_lat: z.number().min(29).max(33.5), // Israel
   center_lng: z.number().min(34).max(36),
-  default_zoom: z.number().int().min(8).max(18).default(13),
-});
+};
+const zoom = z.number().int().min(8).max(18);
+const CityInput = z.object({ ...cityFields, default_zoom: zoom.default(13) });
+/** No defaults here: in zod 4 a default survives .partial() and would reset the zoom on rename. */
+const CityUpdate = z.object({ ...cityFields, default_zoom: zoom }).partial().strict();
 
 adminRouter.post(
   "/admin/cities",
@@ -141,7 +146,7 @@ adminRouter.post(
   "/admin/cities/:id",
   asyncRoute(async (req, res) => {
     const { id } = validate(IdParam, req.params);
-    const input = validate(CityInput.partial(), req.body);
+    const input = validate(CityUpdate, req.body);
     const { data, error } = await db().from("cities").update(input).eq("id", id).select().maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw notFound("City not found");
@@ -245,14 +250,16 @@ adminRouter.post(
 // Users
 // ---------------------------------------------------------------------------
 
-const UserInput = z
-  .object({
-    email: z.email().transform((e) => e.trim().toLowerCase()),
-    full_name: z.string().trim().min(2).max(80),
-    role: z.enum(ROLES),
-    city_id: Uuid.nullable().default(null),
-    agency_id: Uuid.nullable().default(null),
-  })
+const userFields = z.object({
+  email: z.email().transform((e) => e.trim().toLowerCase()),
+  full_name: z.string().trim().min(2).max(80),
+  role: z.enum(ROLES),
+  city_id: Uuid.nullable().default(null),
+  agency_id: Uuid.nullable().default(null),
+});
+
+/** Same role ↔ organisation rules for creating and editing a user. */
+const UserInput = userFields
   .refine((u) => (u.role === "city_commander" || u.role === "city_operator" ? u.city_id && !u.agency_id : true), { message: "City users need a city and no agency" })
   .refine((u) => (u.role === "agency_user" ? u.agency_id && !u.city_id : true), { message: "Agency users need an agency and no city" })
   .refine((u) => (u.role === "admin" ? !u.agency_id && !u.city_id : true), { message: "Administrators are not linked to a city or agency" });
@@ -309,5 +316,175 @@ adminRouter.post(
     if (error) throw new HttpError(400, "UPDATE_FAILED", "Resetting the password failed");
     await log(req, "admin.user.reset_password", true, { user_id: id });
     res.json({ user_id: id, temporaryPassword: password });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Edit and delete
+// ---------------------------------------------------------------------------
+
+async function countRows(table: "profiles" | "reports" | "incidents", column: "city_id" | "agency_id", id: string): Promise<number> {
+  const { count, error } = await db().from(table).select("*", { count: "exact", head: true }).eq(column, id);
+  if (error) throw new Error(`count ${table}: ${error.message}`);
+  return count ?? 0;
+}
+
+/** Throws when removing this admin would leave the system without one. */
+async function assertNotLastAdmin(userId: string): Promise<void> {
+  const admins = must(await db().from("profiles").select("user_id").eq("role", "admin"), "admins") as { user_id: string }[];
+  if (admins.some((a) => a.user_id === userId) && admins.length <= 1) {
+    throw new HttpError(409, "LAST_ADMIN", "זהו מנהל המערכת האחרון. אי אפשר להסיר אותו");
+  }
+}
+
+async function loadProfile(userId: string) {
+  const { data, error } = await db().from("profiles").select("user_id, role").eq("user_id", userId).maybeSingle<{ user_id: string; role: string }>();
+  if (error) throw new Error(`profile: ${error.message}`);
+  if (!data) throw notFound("User not found");
+  return data;
+}
+
+adminRouter.post(
+  "/admin/users/:id",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const input = validate(UserInput, req.body);
+    const current = await loadProfile(id);
+    if (current.role !== input.role) {
+      if (id === req.admin!.userId) throw new HttpError(400, "SELF", "אי אפשר לשנות את התפקיד של עצמך");
+      if (current.role === "admin") await assertNotLastAdmin(id);
+    }
+
+    const client = db();
+    const { data: before, error: readError } = await client.auth.admin.getUserById(id);
+    if (readError || !before.user) throw notFound("User not found");
+    const emailChanged = before.user.email !== input.email;
+    if (emailChanged) {
+      const { error } = await client.auth.admin.updateUserById(id, { email: input.email, email_confirm: true });
+      if (error) throw new HttpError(400, "UPDATE_FAILED", error.message.includes("already") ? "כבר קיים משתמש עם האימייל הזה" : "עדכון האימייל נכשל");
+    }
+    const { error } = await client
+      .from("profiles")
+      .update({ full_name: input.full_name, role: input.role, city_id: input.city_id, agency_id: input.agency_id })
+      .eq("user_id", id);
+    if (error) {
+      // Keep auth and profile consistent.
+      if (emailChanged && before.user.email) await client.auth.admin.updateUserById(id, { email: before.user.email, email_confirm: true });
+      await log(req, "admin.user.update", false, { user_id: id, error: error.message });
+      throw new HttpError(400, "UPDATE_FAILED", "עדכון המשתמש נכשל: בדקו את העיר או הגוף");
+    }
+    await log(req, "admin.user.update", true, { user_id: id, role: input.role, city_id: input.city_id, agency_id: input.agency_id, email_changed: emailChanged });
+    res.json({ user_id: id });
+  }),
+);
+
+adminRouter.post(
+  "/admin/users/:id/delete",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    if (id === req.admin!.userId) throw new HttpError(400, "SELF", "אי אפשר למחוק את המשתמש של עצמך");
+    await loadProfile(id);
+    await assertNotLastAdmin(id);
+    // The profile cascades; reports, decisions and audit entries stay.
+    const { error } = await db().auth.admin.deleteUser(id);
+    if (error) throw new HttpError(400, "DELETE_FAILED", "מחיקת המשתמש נכשלה");
+    await log(req, "admin.user.delete", true, { user_id: id });
+    res.json({ user_id: id, deleted: true });
+  }),
+);
+
+adminRouter.post(
+  "/admin/agencies/:id/delete",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const [reports, users] = await Promise.all([countRows("reports", "agency_id", id), countRows("profiles", "agency_id", id)]);
+    if (reports || users) {
+      await log(req, "admin.agency.delete", false, { agency_id: id, reports, users });
+      throw new HttpError(409, "NOT_EMPTY", `אי אפשר למחוק: לגוף יש ${reports} דיווחים ו-${users} משתמשים. אפשר להשבית אותו במקום`);
+    }
+    const { data, error } = await db().from("agencies").delete().eq("id", id).select("agency_code, name_he").maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw notFound("Agency not found");
+    await log(req, "admin.agency.delete", true, { agency_id: id, ...data });
+    res.json({ id, deleted: true });
+  }),
+);
+
+adminRouter.post(
+  "/admin/cities/:id/delete",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const [users, reports, incidents] = await Promise.all([
+      countRows("profiles", "city_id", id),
+      countRows("reports", "city_id", id),
+      countRows("incidents", "city_id", id),
+    ]);
+    if (users || reports || incidents) {
+      await log(req, "admin.city.delete", false, { city_id: id, users, reports, incidents });
+      throw new HttpError(409, "NOT_EMPTY", `אי אפשר למחוק: בעיר יש ${users} משתמשים, ${reports} דיווחים ו-${incidents} אירועים`);
+    }
+    // Service nodes, resources and agency authorisations cascade.
+    const { data, error } = await db().from("cities").delete().eq("id", id).select("city_code, name_he").maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw notFound("City not found");
+    await log(req, "admin.city.delete", true, { city_id: id, ...data });
+    res.json({ id, deleted: true });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// System-wide situation (read only)
+// ---------------------------------------------------------------------------
+
+/** PostgREST returns at most 1000 rows per request, so read in pages. */
+async function fetchAll<T>(table: string, columns: string, orderBy = "created_at"): Promise<T[]> {
+  const size = 1000;
+  const rows: T[] = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await db().from(table).select(columns).order(orderBy).range(from, from + size - 1);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    rows.push(...(data as T[]));
+    if (data.length < size) return rows;
+  }
+}
+
+adminRouter.get(
+  "/admin/situation",
+  asyncRoute(async (_req, res) => {
+    const [cities, agencies, incidents, reports, access, profiles] = await Promise.all([
+      fetchAll<SituationInput["cities"][number]>("cities", "id, city_code, name_he, center_lat, center_lng"),
+      fetchAll<SituationInput["agencies"][number]>("agencies", "id, agency_code, name_he, category, active"),
+      fetchAll<SituationInput["incidents"][number]>("incidents", "id, city_id, risk_score, status, created_at"),
+      fetchAll<SituationInput["reports"][number]>("reports", "agency_id, incident_id, created_at"),
+      fetchAll<SituationInput["access"][number]>("agency_city_access", "agency_id, city_id"),
+      fetchAll<SituationInput["profiles"][number]>("profiles", "agency_id"),
+    ]);
+    res.json(buildSituation({ cities, agencies, incidents, reports, access, profiles }));
+  }),
+);
+
+const IncidentQuery = z
+  .object({ cityId: Uuid.optional(), agencyId: Uuid.optional() })
+  .refine((q) => Boolean(q.cityId) !== Boolean(q.agencyId), { message: "Send exactly one of cityId or agencyId" });
+
+/** Titles, scores and statuses only: report texts stay inside the city. */
+adminRouter.get(
+  "/admin/incidents",
+  asyncRoute(async (req, res) => {
+    const { cityId, agencyId } = validate(IncidentQuery, req.query);
+    let query = db().from("incidents").select("id, city_id, title_he, risk_score, status, created_at, cities(name_he)");
+    if (cityId) query = query.eq("city_id", cityId);
+    if (agencyId) {
+      const own = must(await db().from("reports").select("incident_id").eq("agency_id", agencyId).not("incident_id", "is", null), "agency reports") as { incident_id: string }[];
+      const ids = [...new Set(own.map((r) => r.incident_id))].slice(0, 200);
+      if (ids.length === 0) {
+        res.json([]);
+        return;
+      }
+      query = query.in("id", ids);
+    }
+    const rows = must(await query.order("risk_score", { ascending: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
+    const body: AdminIncidentRow[] = rows.map(({ cities, ...r }) => ({ ...r, city_name_he: cities?.name_he ?? "" }));
+    res.json(body);
   }),
 );
