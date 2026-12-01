@@ -20,7 +20,9 @@ export function env(): ServerEnv {
   const parsed = Env.safeParse(process.env);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.message}`).join("\n");
-    throw new Error(`Server configuration is incomplete:\n${lines}\nCopy .env.example to .env in the repo root and fill it in.`);
+    const legacy = Object.keys(process.env).filter((k) => k.startsWith("NEXT_PUBLIC_"));
+    const hint = legacy.length ? `\nFound old variable names (${legacy.join(", ")}): this project uses the names in .env.example.` : "";
+    throw new Error(`Server configuration is incomplete:\n${lines}${hint}\nCopy .env.example to .env in the repo root (next to package.json) and fill it in.`);
   }
   cached = parsed.data;
   return cached;
