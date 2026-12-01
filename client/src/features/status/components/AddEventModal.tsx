@@ -1,47 +1,35 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { FilePlus, Link, Paperclip, X } from 'lucide-react';
-import { CATEGORIES, SEVERITIES, SEVERITY_META, STATUSES, STATUS_META, UNASSIGNED_LABEL } from '../constants';
+import { FilePlus, X } from 'lucide-react';
+import { CATEGORIES, SEVERITIES, SEVERITY_META } from '../constants';
 import { useFocusTrap } from '../hooks/useFocusTrap';
-import { DEPARTMENT_LIST } from '../mock/presets';
-import type { EventStatus, IncomingReport, NewEventInput, Severity } from '../types';
+import type { NewEventInput, Severity } from '../types';
 import { validateNewEvent, type NewEventErrors } from '../utils/validation';
 
 export type EventFormValues = Omit<NewEventInput, 'cityCode'>;
 
-export interface ModalRequest {
-  /** When set, the event is created from this report and the report is linked to it. */
-  sourceReport?: IncomingReport;
-  initial?: Partial<EventFormValues>;
-}
-
 interface Props {
-  request: ModalRequest;
+  /** The city's service nodes; chosen keys go to the report's affected_asset_keys. */
+  serviceOptions: Array<{ key: string; name: string }>;
   onClose: () => void;
-  onSubmit: (values: EventFormValues, sourceReport?: IncomingReport) => Promise<void>;
+  onSubmit: (values: EventFormValues) => Promise<void>;
 }
 
 const EMPTY: EventFormValues = {
   title: '',
   category: '',
   severity: 'medium',
-  status: 'received',
   location: '',
   description: '',
-  deptCode: null,
-  teamName: '',
   affectedServices: [],
-  attachmentNames: [],
 };
 
 const inputCls =
   'w-full rounded-xl border bg-white px-3 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-sky/60 aria-[invalid=true]:border-ember aria-[invalid=true]:bg-ember-soft/40';
 
-export function AddEventModal({ request, onClose, onSubmit }: Props) {
-  const [values, setValues] = useState<EventFormValues>(() => ({ ...EMPTY, ...request.initial }));
+export function AddEventModal({ serviceOptions, onClose, onSubmit }: Props) {
+  const [values, setValues] = useState<EventFormValues>(EMPTY);
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
-  const [files, setFiles] = useState<string[]>([]);
-  const [servicesText, setServicesText] = useState(() => (request.initial?.affectedServices ?? []).join(', '));
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const uid = useId();
@@ -74,8 +62,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
     }
     setSubmitting(true);
     try {
-      const affectedServices = servicesText.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
-      await onSubmit({ ...values, affectedServices, attachmentNames: files }, request.sourceReport);
+      await onSubmit(values);
     } finally {
       setSubmitting(false);
     }
@@ -108,10 +95,10 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
             </span>
             <div>
               <h2 id={fid('title-h')} className="text-lg font-medium text-ink">
-                {request.sourceReport ? 'אירוע חדש מדיווח נכנס' : 'הוספת אירוע'}
+                הוספת אירוע
               </h2>
               <p id={fid('desc-h')} className="text-sm text-muted">
-                האירוע ייכנס לטבלת האירועים הפעילים ויועבר לתיעדוף
+                הדיווח נשלח למערכת, שמשייכת אותו לאירוע קיים או פותחת אירוע חדש
               </p>
             </div>
           </div>
@@ -128,15 +115,6 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
 
         <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="st-scroll flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
-            {request.sourceReport && (
-              <div className="flex items-start gap-2 rounded-xl border border-sky bg-sky-soft p-3 text-sm text-sky-ink">
-                <Link aria-hidden className="mt-0.5 size-4 shrink-0" />
-                <p>
-                  נוצר מדיווח של <strong>{request.sourceReport.sourceLabel}</strong>. הדיווח יקושר אוטומטית לאירוע
-                  החדש.
-                </p>
-              </div>
-            )}
 
             <Field id={fid('title')} label="שם האירוע" required error={errors.title}>
               <input
@@ -220,60 +198,37 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
               {errors.severity && <ErrorText id={`${fid('severity')}-err`}>{errors.severity}</ErrorText>}
             </fieldset>
 
-            <div className="grid gap-5 sm:grid-cols-3">
-              <Field id={fid('status')} label="סטטוס ראשוני">
-                <select
-                  id={fid('status')}
-                  value={values.status}
-                  onChange={(e) => set('status', e.target.value as EventStatus)}
-                  className={`${inputCls} h-11 border-line`}
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {STATUS_META[s].label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field id={fid('dept')} label="גורם מטפל">
-                <select
-                  id={fid('dept')}
-                  value={values.deptCode ?? ''}
-                  onChange={(e) => set('deptCode', e.target.value || null)}
-                  className={`${inputCls} h-11 border-line`}
-                >
-                  <option value="">{UNASSIGNED_LABEL}</option>
-                  {DEPARTMENT_LIST.map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field id={fid('team')} label="צוות אחראי">
-                <input
-                  id={fid('team')}
-                  value={values.teamName ?? ''}
-                  onChange={(e) => set('teamName', e.target.value)}
-                  placeholder="לדוגמה: SOC עירוני"
-                  className={`${inputCls} h-11 border-line`}
-                />
-              </Field>
-            </div>
 
-            <Field id={fid('services')} label="שירותים מושפעים">
-              <input
-                id={fid('services')}
-                value={servicesText}
-                onChange={(e) => setServicesText(e.target.value)}
-                placeholder="לדוגמה: מוקד 106, תשלומים מקוונים"
-                aria-describedby={`${fid('services')}-hint`}
-                className={`${inputCls} h-11 border-line`}
-              />
-              <p id={`${fid('services')}-hint`} className="mt-1 text-xs text-muted">
-                הפרדה בפסיקים. מה נפגע אצל התושבים, לא פרטים טכניים
-              </p>
-            </Field>
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium text-ink">שירותים מושפעים</legend>
+              {serviceOptions.length === 0 ? (
+                <p className="text-xs text-muted">לא הוגדרו שירותים לעיר</p>
+              ) : (
+                <div className="st-scroll grid max-h-40 gap-1 overflow-y-auto sm:grid-cols-2">
+                  {serviceOptions.map((o) => {
+                    const checked = values.affectedServices?.includes(o.key) ?? false;
+                    return (
+                      <label key={o.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-white">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            set(
+                              'affectedServices',
+                              checked
+                                ? (values.affectedServices ?? []).filter((k) => k !== o.key)
+                                : [...(values.affectedServices ?? []), o.key],
+                            )
+                          }
+                          className="size-4 accent-forest"
+                        />
+                        {o.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
 
             <Field id={fid('description')} label="תיאור">
               <textarea
@@ -286,47 +241,6 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
               />
             </Field>
 
-            <div>
-              <span className="mb-1.5 block text-sm font-medium text-ink">צירוף תמונות או מסמכים</span>
-              <label
-                htmlFor={fid('files')}
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-forest/25 bg-white px-4 py-4 text-sm text-muted transition-colors hover:border-forest/50 hover:bg-sage-soft/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-ink"
-              >
-                <Paperclip aria-hidden className="size-4" />
-                <span>
-                  בחירת קבצים <span className="text-xs">(תצוגה בלבד, הקבצים אינם מועלים)</span>
-                </span>
-                <input
-                  id={fid('files')}
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.doc,.docx"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const names = Array.from(e.target.files ?? []).map((f) => f.name);
-                    setFiles((prev) => Array.from(new Set([...prev, ...names])));
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-              {files.length > 0 && (
-                <ul className="mt-2 flex flex-wrap gap-2" aria-label="קבצים שנבחרו">
-                  {files.map((name) => (
-                    <li key={name} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs text-ink ring-1 ring-line">
-                      <bdi className="max-w-48 truncate">{name}</bdi>
-                      <button
-                        type="button"
-                        aria-label={`הסרת הקובץ ${name}`}
-                        onClick={() => setFiles((f) => f.filter((x) => x !== name))}
-                        className="rounded p-0.5 text-muted hover:text-ember-ink focus-visible:outline-2 focus-visible:outline-sky-ink"
-                      >
-                        <X aria-hidden className="size-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
           </div>
 
           {/* Footer */}
@@ -344,7 +258,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
               disabled={submitting}
               className="h-11 rounded-xl bg-forest px-5 text-sm font-medium text-white hover:bg-forest-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-ink disabled:opacity-70"
             >
-              {submitting ? 'יוצר אירוע…' : 'יצירת אירוע'}
+              {submitting ? 'שולח…' : 'שליחת דיווח'}
             </button>
           </div>
         </form>

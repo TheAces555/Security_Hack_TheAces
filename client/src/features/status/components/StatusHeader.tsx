@@ -1,29 +1,14 @@
 import { Bell, Plus } from 'lucide-react';
-import { useNow } from '../hooks/useNow';
 import { OperationalPulse } from './OperationalPulse';
 
-const dateFmt = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
-const clockFmt = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-
-/** Isolated so the per-second tick re-renders only the clock. */
-function LiveClock() {
-  const now = new Date(useNow(1000));
-  return (
-    <time dateTime={now.toISOString()} className="tabular-nums">
-      <bdi className="font-medium text-ink">{clockFmt.format(now)}</bdi> {dateFmt.format(now)}
-    </time>
-  );
-}
-
+// City name, city code and the clock live in the app shell's top bar.
 interface Props {
-  cityName: string;
-  cityCode: string;
   unreadCount: number;
   onNotifications: () => void;
   onAddEvent: () => void;
 }
 
-export function StatusHeader({ cityName, cityCode, unreadCount, onNotifications, onAddEvent }: Props) {
+export function StatusHeader({ unreadCount, onNotifications, onAddEvent }: Props) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
@@ -36,13 +21,6 @@ export function StatusHeader({ cityName, cityCode, unreadCount, onNotifications,
             <span aria-hidden className="st-live-dot size-2 rounded-full bg-sage text-sage" />
             תמונת מצב חיה
           </span>
-          <span aria-hidden>·</span>
-          <span title={`סמל יישוב ${cityCode}`}>
-            {cityName}
-            <span className="sr-only"> (סמל יישוב {cityCode})</span>
-          </span>
-          <span aria-hidden>·</span>
-          <LiveClock />
         </p>
       </div>
 
@@ -51,7 +29,7 @@ export function StatusHeader({ cityName, cityCode, unreadCount, onNotifications,
         <button
           type="button"
           onClick={onNotifications}
-          aria-label={`עדכונים נכנסים שטרם קושרו: ${unreadCount}`}
+          aria-label={`עדכונים נכנסים שטרם נצפו: ${unreadCount}`}
           className="relative grid size-10 place-items-center rounded-xl text-ink transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-ink"
         >
           <Bell aria-hidden className="size-4" />

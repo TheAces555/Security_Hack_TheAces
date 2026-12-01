@@ -1,29 +1,30 @@
-/* Status screen (Team A): theme tokens + animations.
-   Imported from the global CSS (after `@import "tailwindcss"`), so @theme tokens become utilities
-   such as bg-forest, text-sage-ink, border-ember. */
+/* Status screen (Team A): feature tokens + animations.
+   Imported by components/StatusPage.tsx, so Foundation's client/src/app/theme.css stays untouched.
+   This file compiles its own Tailwind utilities layer for the tokens below only (bg-forest, text-ember-ink, ...).
+   It loads no default theme, so it never overrides the shared tokens; the breakpoint and spacing values
+   repeat Tailwind's defaults so responsive variants of these tokens still work. */
+@import "tailwindcss/utilities.css" layer(utilities);
 
 @theme {
-  --font-sans: 'Noto Sans Hebrew', ui-sans-serif, system-ui, 'Segoe UI', Arial, sans-serif;
+  /* Feature-only tokens. Shared ones (ink, paper, line, brown, sky, brown-ink, sky-ink, font)
+     come from client/src/app/theme.css and are not redefined here. */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --spacing: 0.25rem;
 
-  /* Brand palette (spec) + ink/soft variants for AA text contrast */
-  --color-brown: #8b7355;
-  --color-brown-ink: #6a563f;
   --color-brown-soft: #f2ece3;
   --color-sage: #7d9b76;
   --color-sage-ink: #46613f;
   --color-sage-soft: #eaf0e7;
-  --color-sky: #a4c8db;
-  --color-sky-ink: #2d5a70;
   --color-sky-soft: #e8f2f7;
   --color-forest: #26332d;
   --color-forest-2: #33443b;
   --color-forest-3: #46584f;
-  --color-paper: #f8f9f5;
-  --color-ink: #1f2a24;
   --color-muted: #5b655f;
-  --color-line: #e3e6de;
 
-  /* Refined red–orange for critical / high */
+  /* Red-orange for critical / high (spec) */
   --color-ember: #c8442c;
   --color-ember-ink: #9a2e1b;
   --color-ember-soft: #fcebe5;

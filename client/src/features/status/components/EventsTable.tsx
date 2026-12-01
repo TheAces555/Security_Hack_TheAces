@@ -2,7 +2,6 @@ import { useId, useMemo, useState } from 'react';
 import { ChevronRight, Funnel, RefreshCw, Search } from 'lucide-react';
 import { CARD, SEVERITY_META, STATUSES, STATUS_META, UNASSIGNED_LABEL } from '../constants';
 import { useFoldState } from '../hooks/useFoldState';
-import { getDepartment } from '../mock/presets';
 import type { CrisisEvent, EventStatus } from '../types';
 import { CriticalBadge } from './CriticalBadge';
 import { FoldBody, FoldToggle } from './Fold';
@@ -12,12 +11,12 @@ import { SeverityTag, StatusDot } from './SeverityTag';
 type StatusFilter = 'all' | EventStatus;
 
 export function teamLabel(e: CrisisEvent): string {
-  return e.teamName ?? getDepartment(e.deptCode)?.name ?? UNASSIGNED_LABEL;
+  return e.teamName ?? UNASSIGNED_LABEL;
 }
 
 function matches(e: CrisisEvent, q: string): boolean {
   if (!q) return true;
-  const hay = [e.title, e.id, e.category, teamLabel(e), e.location, ...(e.affectedServices ?? [])].join(' ').toLowerCase();
+  const hay = [e.title, e.ref, e.category, teamLabel(e), e.location, ...(e.affectedServices ?? [])].join(' ').toLowerCase();
   return hay.includes(q.toLowerCase());
 }
 
@@ -207,7 +206,7 @@ function EventRow({
           {isLevel4 && <CriticalBadge level={4} />}
         </div>
         <p className="mt-0.5 text-xs text-muted">
-          <bdi className="font-mono">{e.id}</bdi>
+          <bdi className="font-mono">{e.ref}</bdi>
           {e.affectedServices && e.affectedServices.length > 0 && (
             <>
               <span aria-hidden> · </span>
@@ -215,7 +214,7 @@ function EventRow({
               {e.affectedServices.join(', ')}
             </>
           )}
-          <span className="sr-only">, מיקום: {e.location}</span>
+          {e.location && <span className="sr-only">, מיקום: {e.location}</span>}
         </p>
       </td>
       <td className="px-3 py-3 align-middle whitespace-nowrap text-muted">{e.category}</td>
@@ -228,7 +227,7 @@ function EventRow({
           <select
             value={e.status}
             disabled={pending}
-            aria-label={`שינוי סטטוס לאירוע ${e.id}`}
+            aria-label={`שינוי סטטוס לאירוע ${e.ref}`}
             onChange={(ev) => onStatusChange(e.id, ev.target.value as EventStatus)}
             className={`h-8 rounded-md border border-transparent bg-transparent ps-1 pe-6 text-xs font-medium hover:border-line focus:border-sky-ink focus:outline-2 focus:outline-sky/60 disabled:opacity-60 ${STATUS_META[e.status].tone}`}
           >
@@ -249,8 +248,8 @@ function EventRow({
         <button
           type="button"
           onClick={() => onOpenDetails(e)}
-          aria-label={`פתיחת פרטי האירוע ${e.id}: ${e.title}`}
-          title="פתיחת פרטי האירוע"
+          aria-label={`פתיחת חלון הטיפול באירוע ${e.ref}: ${e.title}`}
+          title="פתיחת חלון הטיפול באירוע"
           className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-white hover:text-ink focus-visible:outline-2 focus-visible:outline-sky-ink"
         >
           {/* Points "forward" in reading direction: mirrored under RTL */}

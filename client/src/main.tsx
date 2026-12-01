@@ -1,16 +1,14 @@
-// TEMPORARY scaffold (Team A) – Foundation owns the app shell and router (client/src/app/).
-// This file only exists so `npm run dev` can render the /status route before Foundation merges.
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import './index.css';
-import { StatusPage } from './features/status';
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { RouterProvider } from "react-router/dom";
+import "./app/theme.css";
+import { initAuth } from "./app/auth.ts";
+import { router } from "./app/router.tsx";
 
-if (window.location.pathname !== '/status') {
-  window.history.replaceState(null, '', `/status${window.location.search}`);
-}
+initAuth();
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <StatusPage />
+    <RouterProvider router={router} />
   </StrictMode>,
 );

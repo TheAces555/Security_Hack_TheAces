@@ -10,7 +10,9 @@ The app is a **decision-support system for the municipal incident commander** (a
 **Out of scope:** cyber detection. Reports arrive already detected. Never show raw IPs, malware names or logs to the commander – translate everything into service impact.
 
 ## Multi-tenancy (core requirement)
-- Every city is a tenant with a unique numeric **city code**. Use the official Israeli CBS locality code (סמל יישוב): Be'er Sheva = `000001`, Ashdod = `000002` (verify against the CBS table).
+- Every city is a tenant with a unique **city code**: 10 digits assigned in creation order by the system admin (Be'er Sheva = `0000000001`). Stored as text. It replaces the CBS locality code.
+- Every agency has an **agency code**: a 5-letter category + 5-digit running number within the category (e.g. `SECUR00000`, `CYBER00000`). Codes never change once issued. Categories: SECUR, CYBER, POLIC, RESCU, ENRGY, WATER, HLTHS, FINAN, TRANS, TELCO, GOVDI, PRIVC, INFRA.
+- A **system admin** (role `admin`, created with `npm run create-admin`) creates cities and agencies, authorises agencies per city, opens user accounts and issues agency API keys at `/admin`. There is no demo data.
 - Municipal users log in with Supabase Auth and are linked to exactly one city. They see ONLY their city's data (enforced by Postgres RLS, not just by the UI).
 - External agencies (police, MDA, fire, etc.) submit a report together with the target **city code**. The report is routed to that city, processed by the engines, and appears in real time on that city's dashboard.
 - **Security principle:** the city code is a routing address, NOT a credential. An agency must authenticate (agency user login or agency API key), and it can submit only to cities that have authorized it (`agency_city_access`). Every submission is validated, rate-limited and written to an audit log. This is a security hackathon – the judges will check this.
@@ -32,7 +34,7 @@ The app has three main screens, each owned by one team. A small shared foundatio
 
 | Owner | Screen / area | Server folders | Client folders |
 |---|---|---|---|
-| Foundation (shared) | App shell, auth, DB, shared types, realtime store | `supabase/`, `shared/`, `server/src/core/`, `server/src/index.ts` | `client/src/app/`, `client/src/lib/` |
+| Foundation (shared) | App shell, auth, DB, shared types, realtime store, system admin | `supabase/`, `shared/`, `server/src/core/`, `server/src/admin/`, `server/src/index.ts`, `server/scripts/` | `client/src/app/`, `client/src/lib/`, `client/src/features/admin/` |
 | Team A – Event status | "סטטוס אירועים": map + incidents overview, add-event form, external-updates popup, agency portal, ingestion API, simulator | `server/src/ingestion/`, `server/src/simulator/`, `server/src/data/` | `client/src/features/status/`, `client/src/features/agency-portal/` |
 | Team B – Incident handling | "טיפול באירוע": incident window, tasks, resources, verification, incident timeline, status/recovery, playbooks | `server/src/handling/` | `client/src/features/handling/` |
 | Team C – Assessment & AI | "הערכת מצב וניתוח נתונים": correlation, dependency graph, risk score, contradictions, alerts, analytics, AI briefing, decisions | `server/src/analysis/`, `server/src/ai/` | `client/src/features/assessment/` |

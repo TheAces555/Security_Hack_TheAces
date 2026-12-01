@@ -88,12 +88,15 @@ export function StatCards({ overview }: { overview: StatusOverview }) {
         title="זמן תגובה ממוצע"
         icon={<Timer aria-hidden className="size-4" />}
         aside={
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ember-ink">
+          overview.responseTimes.length > 0 && <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ember-ink">
             <span aria-hidden className="st-live-dot size-1.5 rounded-full bg-ember text-ember" />
             LIVE
           </span>
         }
       >
+        {overview.responseTimes.length === 0 ? (
+          <p className="text-sm text-muted">אין עדיין מדידות זמן תגובה</p>
+        ) : (
         <table className="w-full text-sm">
           <caption className="sr-only">זמן תגובה ממוצע לפי גורם (דקות:שניות)</caption>
           <tbody>
@@ -119,10 +122,12 @@ export function StatCards({ overview }: { overview: StatusOverview }) {
             })}
           </tbody>
         </table>
+        )}
       </StatCard>
 
       {/* Sector load */}
       <StatCard index={1} title="פגיעה בשירותים" icon={<Gauge aria-hidden className="size-4" />}>
+        {overview.sectorLoad.length === 0 && <p className="text-sm text-muted">כל שירותי העיר תקינים</p>}
         <ul className="space-y-3">
           {overview.sectorLoad.map((s, i) => {
             const tone = s.percent >= 75 ? 'bg-ember' : s.percent >= 45 ? 'bg-brown' : 'bg-sage';
@@ -158,6 +163,7 @@ export function StatCards({ overview }: { overview: StatusOverview }) {
       <StatCard index={2} title="כשירות צוותי תגובה" icon={<Users aria-hidden className="size-4" />}>
         <div className="flex items-center gap-4">
           <ul className="flex-1 space-y-2">
+            {overview.teamReadiness.rows.length === 0 && <li className="text-sm text-muted">לא הוגדרו משאבים לעיר</li>}
             {overview.teamReadiness.rows.map((row, i) => (
               <li
                 key={row.id}

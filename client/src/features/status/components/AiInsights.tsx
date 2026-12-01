@@ -18,18 +18,17 @@ function withPercent(template: string, percent: number) {
   );
 }
 
-export function AiInsights({ insights, now }: { insights: StatusOverview['aiInsights']; now: number }) {
+export function AiInsights({ insights, now }: { insights: NonNullable<StatusOverview['aiInsights']>; now: number }) {
   const { folded, toggle } = useFoldState('ai');
+  const risk = insights.riskAssessment;
   const items: Array<{ id: string; label: string; icon: LucideIcon; tone: string; body: ReactNode }> = [
-    {
-      id: 'risk',
-      label: 'הערכת סיכון',
-      icon: TriangleExclamationPoint,
-      tone: 'text-ember-ink',
-      body: withPercent(insights.riskAssessment.text, insights.riskAssessment.percent),
-    },
-    { id: 'related', label: 'אירועים קשורים', icon: GitBranch, tone: 'text-sky-ink', body: insights.relatedEvents },
-    { id: 'priority', label: 'עדיפות מומלצת', icon: Target, tone: 'text-sage-ink', body: insights.recommendedPriority },
+    ...(risk
+      ? [{ id: 'risk', label: 'הערכת סיכון', icon: TriangleExclamationPoint, tone: 'text-ember-ink', body: withPercent(risk.text, risk.percent) }]
+      : []),
+    { id: 'related', label: 'תמונת מצב', icon: GitBranch, tone: 'text-sky-ink', body: insights.relatedEvents },
+    ...(insights.recommendedPriority
+      ? [{ id: 'priority', label: 'חלופה מומלצת', icon: Target, tone: 'text-sage-ink', body: insights.recommendedPriority }]
+      : []),
   ];
 
   return (

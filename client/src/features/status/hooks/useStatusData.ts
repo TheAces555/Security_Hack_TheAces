@@ -1,145 +1,78 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { statusRepository, type EventDraft } from '../data';
+import { useCallback, useMemo } from 'react';
+import type { Report } from '@ccc/shared';
+import { useCityStore } from '../../../app/store';
+import { api } from '../../../lib/api';
+import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReport } from '../data/live';
 import { computeSummary } from '../utils/summary';
-import type { CrisisEvent, EventStatus, IncomingReport, NewEventInput, StatusOverview } from '../types';
+import type { EventStatus, NewEventInput } from '../types';
 
-interface State {
-  cityCode: string;
-  events: CrisisEvent[];
-  reports: IncomingReport[];
-  overview: StatusOverview | null;
-  loading: boolean;
-  error: string | null;
-}
+export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
 
-const initial = (cityCode: string): State => ({
-  cityCode,
-  events: [],
-  reports: [],
-  overview: null,
-  loading: true,
-  error: null,
-});
+/**
+ * The status screen's data. Reads the shared city store, which the app shell fills for the
+ * logged-in user's city only (RLS on every table). Writes go to the server, which derives the city
+ * from the JWT; the result comes back over Realtime, so there is no local optimistic state.
+ */
+export function useStatusData() {
+  const { city, status, error, incidents, reports, serviceNodes, resources, tasks, briefings } = useCityStore();
 
-function upsert<T extends { id: string }>(list: T[], item: T, prepend = true): T[] {
-  const i = list.findIndex((x) => x.id === item.id);
-  if (i === -1) return prepend ? [item, ...list] : [...list, item];
-  const next = list.slice();
-  next[i] = item;
-  return next;
-}
+  const view = useMemo(() => {
+    if (!city) return null;
+    const byIncident = new Map<string, Report[]>();
+    for (const r of [...reports].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+      if (!r.incident_id) continue;
+      const list = byIncident.get(r.incident_id) ?? [];
+      list.push(r);
+      byIncident.set(r.incident_id, list);
+    }
+    const nodeName = new Map(serviceNodes.map((n) => [n.key, n.name_he]));
+    const teams = teamsByIncident(tasks, resources);
+    const events = incidents
+      .map((i) => toEvent(i, city, byIncident, nodeName, teams))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const feed = reports
+      .filter((r) => !r.is_duplicate)
+      .map((r) => toReport(r, city))
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+    const overview = toOverview(city, incidents, serviceNodes, resources, briefings);
+    return { events, reports: feed, overview, summary: computeSummary(events, overview) };
+  }, [city, incidents, reports, serviceNodes, resources, tasks, briefings]);
 
-const byReceivedDesc = (a: IncomingReport, b: IncomingReport) => b.receivedAt.localeCompare(a.receivedAt);
+  const updateEventStatus = useCallback(async (id: string, next: EventStatus) => {
+    await api.post(`/incidents/${encodeURIComponent(id)}/status`, { status: STATUS_TO_DB[next] });
+  }, []);
 
-/** The only way the UI talks to the status data layer. Everything is scoped to `cityCode`. */
-export function useStatusData(cityCode: string) {
-  const [state, setState] = useState<State>(() => initial(cityCode));
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setState(initial(cityCode));
-
-    Promise.all([
-      statusRepository.listEvents(cityCode),
-      statusRepository.listReports(cityCode),
-      statusRepository.getOverview(cityCode),
-    ])
-      .then(([events, reports, overview]) => {
-        if (cancelled) return;
-        setState((s) => ({
-          ...s,
-          // Defense in depth: never render another city's rows even if a backend misbehaves.
-          events: events.filter((e) => e.cityCode === cityCode),
-          reports: reports.filter((r) => r.cityCode === cityCode).sort(byReceivedDesc),
-          overview,
-          loading: false,
-        }));
-      })
-      .catch(() => {
-        if (!cancelled) setState((s) => ({ ...s, loading: false, error: 'טעינת הנתונים נכשלה' }));
-      });
-
-    const unsubscribe = statusRepository.subscribe(cityCode, (change) => {
-      if (cancelled) return;
-      setState((s) => {
-        if (change.type === 'event_upserted') {
-          if (change.event.cityCode !== cityCode) return s;
-          return { ...s, events: upsert(s.events, change.event) };
-        }
-        if (change.report.cityCode !== cityCode) return s;
-        return { ...s, reports: upsert(s.reports, change.report).sort(byReceivedDesc) };
-      });
+  /** A manual event is a manual report; the analysis pipeline opens (or joins) the incident. */
+  const createEvent = useCallback(async (v: NewEventValues) => {
+    return api.post<{ reportId: string }>('/reports/manual', {
+      occurredAt: new Date().toISOString(),
+      domain: 'CYBER',
+      titleHe: v.title.trim(),
+      descriptionHe: v.description?.trim() || undefined,
+      areaName: v.location.trim(),
+      affectedAssetKeys: v.affectedServices ?? [],
+      reportedSeverity: REPORTED_SEVERITY[v.severity],
+      claims: { attack_type: v.category },
     });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [cityCode, reloadKey]);
-
-  // Mutations: the repository also pushes these through `subscribe`; upsert keeps it idempotent.
-  const applyEvent = useCallback((event: CrisisEvent) => {
-    setState((s) => (event.cityCode === s.cityCode ? { ...s, events: upsert(s.events, event) } : s));
-  }, []);
-  const applyReport = useCallback((report: IncomingReport) => {
-    setState((s) =>
-      report.cityCode === s.cityCode ? { ...s, reports: upsert(s.reports, report).sort(byReceivedDesc) } : s,
-    );
   }, []);
 
-  const updateEventStatus = useCallback(
-    async (id: string, status: EventStatus) => {
-      const event = await statusRepository.updateEventStatus(id, status);
-      applyEvent(event);
-      return event;
-    },
-    [applyEvent],
-  );
-
-  const createEvent = useCallback(
-    async (input: Omit<NewEventInput, 'cityCode'>) => {
-      const event = await statusRepository.createEvent({ ...input, cityCode });
-      applyEvent(event);
-      return event;
-    },
-    [applyEvent, cityCode],
-  );
-
-  const linkReport = useCallback(
-    async (reportId: string, eventId: string) => {
-      const res = await statusRepository.linkReport(reportId, eventId);
-      applyReport(res.report);
-      applyEvent(res.event);
-      return res;
-    },
-    [applyEvent, applyReport],
-  );
-
-  const createEventFromReport = useCallback(
-    async (reportId: string, draft?: EventDraft) => {
-      const res = await statusRepository.createEventFromReport(reportId, draft);
-      applyReport(res.report);
-      applyEvent(res.event);
-      return res;
-    },
-    [applyEvent, applyReport],
-  );
-
-  const summary = useMemo(() => computeSummary(state.events, state.overview), [state.events, state.overview]);
+  const markSeen = useCallback(async (reportIds: string[]) => {
+    await Promise.all(reportIds.map((id) => api.post(`/reports/${encodeURIComponent(id)}/seen`, {})));
+  }, []);
 
   return {
-    events: state.events,
-    reports: state.reports,
-    overview: state.overview,
-    summary,
-    loading: state.loading,
-    error: state.error,
-    reload: () => setReloadKey((k) => k + 1),
+    city,
+    serviceOptions: serviceNodes.map((n) => ({ key: n.key, name: n.name_he })),
+    events: view?.events ?? [],
+    reports: view?.reports ?? [],
+    overview: view?.overview ?? null,
+    summary: view?.summary ?? computeSummary([], null),
+    loading: status === 'idle' || status === 'loading',
+    /** Only blocking errors (no data yet). Live-connection drops are shown by the app shell. */
+    error: !city && status === 'error' ? error : null,
     updateEventStatus,
     createEvent,
-    linkReport,
-    createEventFromReport,
+    markSeen,
   };
 }
 

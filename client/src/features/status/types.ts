@@ -1,19 +1,21 @@
 // Feature-local types for the "תמונת מצב" (Event status) screen.
-// City and department codes are ALWAYS 6-digit strings (leading zeros kept). Never parse them as numbers.
+// Mapped from the shared city store by data/live.ts. City codes are 10-digit strings: never parse them as numbers.
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export type EventStatus = 'received' | 'in_progress' | 'monitoring' | 'resolved';
 export type EmergencyLevel = 1 | 2 | 3 | 4;
 
 export interface CrisisEvent {
-  id: string; // "INC-2847"
-  cityCode: string; // 6 digits
+  id: string; // uuid
+  /** Short display reference derived from the id. */
+  ref: string;
+  cityCode: string;
   title: string;
   category: string; // attack type in the commander's language: כופר, מניעת שירות, פישינג, ...
   severity: Severity;
   emergencyLevel?: EmergencyLevel; // drives the "דרגה 4" badge
   status: EventStatus;
-  deptCode: string | null; // handling department, 6 digits; null = "טרם הוקצה"
+  deptCode: string | null; // not in the shared model yet; always null
   teamName?: string; // "SOC עירוני – משמרת א׳"
   location: string;
   /** City services this incident hurts, in plain words (Challenge 3: service impact, not IPs or malware). */
@@ -25,6 +27,7 @@ export interface CrisisEvent {
 
 export interface IncomingReport {
   id: string;
+  ref: string;
   cityCode: string;
   sourceDeptCode: string; // who sent it
   sourceLabel: string; // "מוקד 102 / צוות שטח 7"
@@ -32,6 +35,8 @@ export interface IncomingReport {
   severity: Severity;
   receivedAt: string; // ISO
   linkedEventId?: string;
+  /** The city has already seen this report (reports.seen_by_city). */
+  seen?: boolean;
 }
 
 export interface NewEventInput {
@@ -39,28 +44,15 @@ export interface NewEventInput {
   title: string;
   category: string;
   severity: Severity;
-  status: EventStatus;
   location: string;
   description?: string;
-  deptCode: string | null;
-  teamName?: string;
+  /** Service node keys. */
   affectedServices?: string[];
-  /** UI-only: names of chosen attachments. Nothing is uploaded. */
-  attachmentNames?: string[];
 }
 
-export interface City {
-  code: string;
-  name: string;
-}
 
-export interface Department {
-  code: string;
-  name: string;
-  shortName: string;
-}
 
-/** Static, per-city panels (stat cards, AI insights, summary offsets). Mock today, API later. */
+/** Per-city panels (stat cards, AI insights), derived from the city store. */
 export interface StatusOverview {
   cityCode: string;
   /**
@@ -77,14 +69,12 @@ export interface StatusOverview {
     readinessPercent: number;
     rows: Array<{ id: string; label: string; count: number; tone: 'sage' | 'sky' | 'brown' }>;
   };
+  /** From the latest briefing (Team C). null until one exists. */
   aiInsights: {
     updatedAt: string; // ISO
-    riskAssessment: { text: string; percent: number };
+    riskAssessment: { text: string; percent: number } | null;
     relatedEvents: string;
-    recommendedPriority: string;
-  };
+    recommendedPriority: string | null;
+  } | null;
 }
 
-export type StatusChange =
-  | { type: 'event_upserted'; event: CrisisEvent }
-  | { type: 'report_upserted'; report: IncomingReport };
