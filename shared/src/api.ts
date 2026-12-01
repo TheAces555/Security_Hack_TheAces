@@ -235,3 +235,26 @@ export interface AdminCityContents {
   services: number;
   resources: number;
 }
+
+// ---------------------------------------------------------------------------
+// Admin: the system-wide service catalogue
+// ---------------------------------------------------------------------------
+
+/** One row of service_catalog. The same services exist in every city; status is per city. */
+export interface CatalogService {
+  id: string;
+  key: string;
+  name_he: string;
+  type: import("./types.ts").ServiceNodeType;
+  criticality: 1 | 2 | 3 | 4 | 5;
+  /** Keys of other catalogue services. */
+  depends_on: string[];
+  backup_type: string | null;
+  backup_minutes: number | null;
+}
+
+/** GET /api/admin/services */
+export interface AdminServices {
+  services: (CatalogService & { open_incidents: number })[];
+  city_count: number;
+}

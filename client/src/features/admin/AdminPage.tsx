@@ -29,11 +29,13 @@ import { DeleteCity } from "./DeleteCity.tsx";
 import { ConfirmDelete } from "./Dialog.tsx";
 import { EditAgency, EditCity, EditUser } from "./EditDialogs.tsx";
 import { Field, FormError, inputCls, useSubmit } from "./form.tsx";
+import { ServicesTab } from "./ServicesTab.tsx";
 
-type Tab = "cities" | "agencies" | "users";
+type Tab = "cities" | "agencies" | "services" | "users";
 const TABS: { id: Tab; label: string }[] = [
   { id: "cities", label: "ערים" },
   { id: "agencies", label: "גופים" },
+  { id: "services", label: "שירותי עיר" },
   { id: "users", label: "משתמשים" },
 ];
 
@@ -67,7 +69,7 @@ export function AdminPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold">ניהול מערכת</h1>
-          <p className="mt-0.5 text-sm text-ink-2">הקמת ערים וגופים, הרשאות דיווח ופתיחת משתמשים</p>
+          <p className="mt-0.5 text-sm text-ink-2">הקמת ערים וגופים, שירותי העיר, הרשאות דיווח ופתיחת משתמשים</p>
         </div>
         <div role="tablist" aria-label="ניהול" className="flex rounded-md border border-line bg-surface p-1">
           {TABS.map((t) => (
@@ -79,7 +81,7 @@ export function AdminPage() {
               className={clsx("inline-flex items-center gap-2 rounded-sm px-4 py-1.5 text-sm transition-colors", tab === t.id ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
             >
               {t.label}
-              {data && <Num className="text-xs opacity-70">{t.id === "cities" ? data.cities.length : t.id === "agencies" ? data.agencies.length : data.users.length}</Num>}
+              {data && t.id !== "services" && <Num className="text-xs opacity-70">{t.id === "cities" ? data.cities.length : t.id === "agencies" ? data.agencies.length : data.users.length}</Num>}
             </button>
           ))}
         </div>
@@ -91,6 +93,8 @@ export function AdminPage() {
         <p className="text-sm text-ink-3">טוען…</p>
       ) : tab === "cities" ? (
         <CitiesTab data={data} reload={reload} />
+      ) : tab === "services" ? (
+        <ServicesTab />
       ) : tab === "agencies" ? (
         <AgenciesTab data={data} reload={reload} showSecret={setSecret} />
       ) : (

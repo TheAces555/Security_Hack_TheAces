@@ -3,7 +3,8 @@ import type { Report } from '@ccc/shared';
 import { useCityStore } from '../../../app/store';
 import { api } from '../../../lib/api';
 import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReport } from '../data/live';
-import { computeSummary } from '../utils/summary';
+import { averageResponseTime, computeSummary, startOfDay } from '../utils/summary';
+import { useNow } from './useNow';
 import type { EventStatus, NewEventInput } from '../types';
 import { parseLocalDateTime } from '../utils/validation';
 import { expectOwnChange } from '../notifications/ownChanges';
@@ -17,6 +18,10 @@ export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
  */
 export function useStatusData() {
   const { city, status, error, incidents, reports, serviceNodes, resources, tasks, briefings } = useCityStore();
+
+  // Changes only at midnight, so "today" counters reset without re-deriving every minute.
+  const dayStart = startOfDay(new Date(useNow(60_000)));
+  const today = useMemo(() => new Date(dayStart), [dayStart]);
 
   const view = useMemo(() => {
     if (!city) return null;
@@ -36,9 +41,9 @@ export function useStatusData() {
       .filter((r) => !r.is_duplicate)
       .map((r) => toReport(r, city))
       .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
-    const overview = toOverview(city, incidents, serviceNodes, resources, briefings);
-    return { events, reports: feed, overview, summary: computeSummary(events, overview) };
-  }, [city, incidents, reports, serviceNodes, resources, tasks, briefings]);
+    const overview = toOverview(city, incidents, serviceNodes, briefings, averageResponseTime(events, today));
+    return { events, reports: feed, overview, summary: computeSummary(events, today) };
+  }, [city, incidents, reports, serviceNodes, resources, tasks, briefings, today]);
 
   const updateEventStatus = useCallback(async (id: string, next: EventStatus) => {
     expectOwnChange(id);
@@ -71,7 +76,7 @@ export function useStatusData() {
     events: view?.events ?? [],
     reports: view?.reports ?? [],
     overview: view?.overview ?? null,
-    summary: view?.summary ?? computeSummary([], null),
+    summary: view?.summary ?? computeSummary([]),
     loading: status === 'idle' || status === 'loading',
     /** Only blocking errors (no data yet). Live-connection drops are shown by the app shell. */
     error: !city && status === 'error' ? error : null,

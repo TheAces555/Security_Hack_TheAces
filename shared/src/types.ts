@@ -184,6 +184,8 @@ export interface Incident {
   owner_user_id: Uuid | null;
   created_at: Timestamp;
   updated_at: Timestamp;
+  /** Set by the database when the incident becomes RESOLVED; cleared if reopened. */
+  resolved_at: Timestamp | null;
 }
 
 /** Structured claims a report makes about assets, e.g. { "water_pump_station": "DOWN" }. */

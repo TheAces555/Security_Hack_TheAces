@@ -10,11 +10,14 @@ import { z } from "zod";
 import {
   AGENCY_CATEGORIES,
   ROLES,
+  SERVICE_NODE_TYPES,
   type AdminAgency,
   type AdminApiKey,
   type AdminCity,
   type AdminCityContents,
   type AdminIncidentRow,
+  type AdminServices,
+  type CatalogService,
   type AdminOverview,
   type AdminUser,
   type CreatedUserResponse,
@@ -25,6 +28,7 @@ import { generateApiKey, hashApiKey, requireAdmin } from "../core/auth.ts";
 import { db, must } from "../core/db.ts";
 import { asyncRoute, HttpError, notFound, validate } from "../core/errors.ts";
 import { cityRateLimit } from "../core/rateLimit.ts";
+import { createsCycle } from "./serviceGraph.ts";
 import { buildSituation, type SituationInput } from "./situation.ts";
 
 export const adminRouter = Router();
@@ -568,5 +572,117 @@ adminRouter.get(
     const rows = must(await query.order("risk_score", { ascending: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
     const body: AdminIncidentRow[] = rows.map(({ cities, ...r }) => ({ ...r, city_name_he: cities?.name_he ?? "" }));
     res.json(body);
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Service catalogue: one list for the whole system (005). Database triggers copy it into
+// every city's service_nodes and keep each city's own status.
+// ---------------------------------------------------------------------------
+
+const CATALOG_COLUMNS = "id, key, name_he, type, criticality, depends_on, backup_type, backup_minutes";
+
+async function loadCatalog(): Promise<CatalogService[]> {
+  const { data, error } = await db().from("service_catalog").select(CATALOG_COLUMNS).order("criticality", { ascending: false }).order("name_he");
+  if (error) {
+    if (/service_catalog/.test(error.message)) {
+      throw new HttpError(409, "MIGRATION_REQUIRED", "צריך להריץ ב-Supabase את supabase/migrations/005_resolved_at_service_catalog.sql");
+    }
+    throw new Error(`service_catalog: ${error.message}`);
+  }
+  return data as CatalogService[];
+}
+
+async function openIncidentsUsing(key: string): Promise<number> {
+  const { count, error } = await db().from("incidents").select("*", { count: "exact", head: true }).neq("status", "RESOLVED").contains("affected_service_keys", [key]);
+  if (error) throw new Error(`open incidents: ${error.message}`);
+  return count ?? 0;
+}
+
+const ServiceInput = z
+  .object({
+    name_he: z.string().trim().min(2).max(120),
+    type: z.enum(SERVICE_NODE_TYPES),
+    criticality: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+    depends_on: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(30),
+    backup_type: z.string().trim().min(1).max(80).nullable(),
+    backup_minutes: z.number().int().min(0).max(100_000).nullable(),
+  })
+  .strict();
+
+function assertValidDependencies(catalog: CatalogService[], key: string, dependsOn: string[]): void {
+  const keys = new Set(catalog.map((s) => s.key));
+  if (dependsOn.some((d) => !keys.has(d))) throw new HttpError(400, "UNKNOWN_DEPENDENCY", "אחת התלויות לא קיימת ברשימת השירותים");
+  if (createsCycle(catalog, key, dependsOn)) throw new HttpError(400, "DEPENDENCY_CYCLE", "נוצרת תלות מעגלית: שירות לא יכול להיות תלוי בעצמו, גם לא דרך שירות אחר");
+}
+
+adminRouter.get(
+  "/admin/services",
+  asyncRoute(async (_req, res) => {
+    const catalog = await loadCatalog();
+    const [open, cities] = await Promise.all([
+      db().from("incidents").select("affected_service_keys").neq("status", "RESOLVED").limit(1000),
+      db().from("cities").select("*", { count: "exact", head: true }),
+    ]);
+    const rows = must(open, "open incidents") as { affected_service_keys: string[] }[];
+    const body: AdminServices = {
+      services: catalog.map((s) => ({ ...s, open_incidents: rows.filter((r) => r.affected_service_keys.includes(s.key)).length })),
+      city_count: cities.count ?? 0,
+    };
+    res.json(body);
+  }),
+);
+
+adminRouter.post(
+  "/admin/services",
+  asyncRoute(async (req, res) => {
+    const input = validate(ServiceInput, req.body);
+    const catalog = await loadCatalog();
+    const key = `svc_${randomBytes(4).toString("hex")}`;
+    assertValidDependencies(catalog, key, input.depends_on);
+    // Marker position: spread new services on a ring around each city's centre.
+    const angle = catalog.length * 2.4;
+    const { data, error } = await db()
+      .from("service_catalog")
+      .insert({ ...input, key, d_lat: 0.016 * Math.sin(angle), d_lng: 0.019 * Math.cos(angle) })
+      .select(CATALOG_COLUMNS)
+      .single();
+    if (error) throw new Error(`create service: ${error.message}`);
+    await log(req, "admin.service.create", true, { key, name_he: input.name_he });
+    res.status(201).json(data);
+  }),
+);
+
+adminRouter.post(
+  "/admin/services/:id",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const input = validate(ServiceInput, req.body);
+    const catalog = await loadCatalog();
+    const current = catalog.find((s) => s.id === id);
+    if (!current) throw notFound("Service not found");
+    assertValidDependencies(catalog, current.key, input.depends_on);
+    const { data, error } = await db().from("service_catalog").update(input).eq("id", id).select(CATALOG_COLUMNS).single();
+    if (error) throw new Error(`update service: ${error.message}`);
+    await log(req, "admin.service.update", true, { key: current.key, name_he: input.name_he });
+    res.json(data);
+  }),
+);
+
+adminRouter.post(
+  "/admin/services/:id/delete",
+  asyncRoute(async (req, res) => {
+    const { id } = validate(IdParam, req.params);
+    const current = (await loadCatalog()).find((s) => s.id === id);
+    if (!current) throw notFound("Service not found");
+    const open = await openIncidentsUsing(current.key);
+    if (open) {
+      await log(req, "admin.service.delete", false, { key: current.key, open_incidents: open });
+      throw new HttpError(409, "SERVICE_IN_USE", `אי אפשר למחוק: ${open} אירועים פתוחים משפיעים על השירות הזה`);
+    }
+    const { error } = await db().from("service_catalog").delete().eq("id", id);
+    if (error) throw new Error(`delete service: ${error.message}`);
+    await log(req, "admin.service.delete", true, { key: current.key, name_he: current.name_he });
+    res.json({ id, deleted: true });
   }),
 );

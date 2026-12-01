@@ -21,6 +21,8 @@ export interface CrisisEvent {
   /** City services this incident hurts, in plain words (Challenge 3: service impact, not IPs or malware). */
   affectedServices?: string[];
   description?: string;
+  createdAt: string; // ISO: when the incident was received
+  resolvedAt: string | null; // ISO
   updatedAt: string; // ISO
   linkedReportIds: string[];
 }
@@ -57,20 +59,11 @@ export interface NewEventInput {
 /** Per-city panels (stat cards, AI insights), derived from the city store. */
 export interface StatusOverview {
   cityCode: string;
-  /**
-   * Events of this shift that are no longer in the active list (archived / older).
-   * Added to the live counts so the summary cards match the shift totals.
-   */
-  historicalTotal: number;
-  historicalCounts: { critical: number; inProgress: number; received: number; resolved: number };
   opsRoomActiveCount: number;
   systemUptimePercent: number;
-  responseTimes: Array<{ id: string; label: string; time: string; trend: 'down' | 'up' | 'flat'; changePercent: number }>;
+  /** Today's average handling time; null until an incident received today is resolved. */
+  responseTime: { averageMs: number; count: number } | null;
   sectorLoad: Array<{ id: string; label: string; percent: number }>;
-  teamReadiness: {
-    readinessPercent: number;
-    rows: Array<{ id: string; label: string; count: number; tone: 'sage' | 'sky' | 'brown' }>;
-  };
   /** From the latest briefing (Team C). null until one exists. */
   aiInsights: {
     updatedAt: string; // ISO

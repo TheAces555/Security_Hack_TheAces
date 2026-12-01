@@ -2,7 +2,6 @@
 // to this screen's view types. No I/O here.
 import {
   DOMAIN_HE,
-  RESOURCE_TYPE_HE,
   riskLevel,
   type Briefing,
   type City,
@@ -79,6 +78,8 @@ export function toEvent(
     location: first?.area_name ?? '',
     affectedServices: i.affected_service_keys.map((k) => nodeName.get(k) ?? k),
     description: first?.description_he || undefined,
+    createdAt: i.created_at,
+    resolvedAt: i.resolved_at ?? null,
     updatedAt: i.updated_at,
     linkedReportIds: reports.map((r) => r.id),
   };
@@ -115,29 +116,18 @@ export function teamsByIncident(tasks: Task[], resources: Resource[]): Map<strin
 /** How hard a service is hit, as a share for the impact bars. */
 const IMPACT: Record<ServiceStatus, number> = { DOWN: 100, DEGRADED: 60, AT_RISK: 40, RECOVERING: 25, OK: 0 };
 
-const TONES = ['sage', 'sky', 'brown'] as const;
-
 export function toOverview(
   city: City,
   incidents: Incident[],
   nodes: ServiceNode[],
-  resources: Resource[],
   briefings: Briefing[],
+  responseTime: StatusOverview['responseTime'],
 ): StatusOverview {
   const impacted = nodes
     .filter((n) => n.status !== 'OK')
     .sort((a, b) => IMPACT[b.status] - IMPACT[a.status] || b.criticality - a.criticality)
     .slice(0, 5)
     .map((n) => ({ id: n.key, label: n.name_he, percent: IMPACT[n.status] }));
-
-  const byType = new Map<string, { total: number; available: number }>();
-  for (const r of resources) {
-    const row = byType.get(r.type) ?? { total: 0, available: 0 };
-    row.total++;
-    if (r.available) row.available++;
-    byType.set(r.type, row);
-  }
-  const available = resources.filter((r) => r.available).length;
 
   const latest = [...briefings].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   // "What happens next": the nearest prediction of the riskiest open incident (Team C fills these).
@@ -146,22 +136,10 @@ export function toOverview(
 
   return {
     cityCode: city.city_code,
-    historicalTotal: 0,
-    historicalCounts: { critical: 0, inProgress: 0, received: 0, resolved: 0 },
     opsRoomActiveCount: incidents.filter((i) => i.status !== 'RESOLVED').length,
     systemUptimePercent: nodes.length ? Math.round((nodes.filter((n) => n.status === 'OK').length / nodes.length) * 100) : 100,
-    // No response-time measurements in the data model yet.
-    responseTimes: [],
+    responseTime,
     sectorLoad: impacted,
-    teamReadiness: {
-      readinessPercent: resources.length ? Math.round((available / resources.length) * 100) : 0,
-      rows: [...byType].map(([type, v], i) => ({
-        id: type,
-        label: RESOURCE_TYPE_HE[type as Resource['type']] ?? type,
-        count: v.available,
-        tone: TONES[i % TONES.length]!,
-      })),
-    },
     aiInsights: latest
       ? {
           updatedAt: latest.created_at,

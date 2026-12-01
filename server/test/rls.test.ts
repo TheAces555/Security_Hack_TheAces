@@ -39,6 +39,7 @@ beforeAll(async () => {
   await db.exec(migration("002_rls.sql"));
   await db.exec(migration("003_grants.sql"));
   await db.exec(migration("004_identifiers.sql"));
+  await db.exec(migration("005_resolved_at_service_catalog.sql"));
   await db.exec(`
     insert into auth.users values ('${BS_USER}', 'bs'), ('${ASH_USER}', 'ash'), ('${POLICE_USER}', 'police');
     select public.create_city('באר שבע', 31.25, 34.79);
@@ -119,6 +120,47 @@ describe("identifiers", () => {
   it("browsers cannot create cities or agencies", async () => {
     await expect(as(BS_USER, "select public.create_city('x', 0, 0)")).rejects.toThrow(/permission denied/);
     await expect(as(BS_USER, "select public.create_agency('x', 'CYBER')")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("service catalogue", () => {
+  const count = async (sql: string) => Number((await db.query<{ n: number }>(sql)).rows[0]!.n);
+
+  it("gives every city, including new ones, the whole catalogue", async () => {
+    const perCity = (await db.query<{ n: number }>("select count(*)::int as n from service_nodes group by city_id")).rows.map((r) => r.n);
+    expect(perCity).toEqual([15, 15]);
+  });
+
+  it("propagates add, edit and delete to every city and keeps each city's status", async () => {
+    await db.exec("insert into service_catalog (key, name_he, type, criticality, depends_on) values ('svc_test', 'בדיקה', 'IT_SYSTEM', 2, '{power_grid}')");
+    expect(await count("select count(*) as n from service_nodes where key = 'svc_test'")).toBe(2);
+    await db.exec("update service_nodes set status = 'DOWN' where key = 'svc_test' and city_id = (select id from cities where city_code = '0000000001')");
+    await db.exec("update service_catalog set name_he = 'שם חדש' where key = 'svc_test'");
+    const rows = (await db.query<{ name_he: string; status: string }>("select n.name_he, n.status from service_nodes n join cities c on c.id = n.city_id where n.key = 'svc_test' order by c.city_code")).rows;
+    expect(rows).toEqual([{ name_he: "שם חדש", status: "DOWN" }, { name_he: "שם חדש", status: "OK" }]);
+    await db.exec("update service_catalog set depends_on = '{svc_test}' where key = 'municipal_email'");
+    await db.exec("delete from service_catalog where key = 'svc_test'");
+    expect(await count("select count(*) as n from service_nodes where key = 'svc_test' or 'svc_test' = any(depends_on)")).toBe(0);
+  });
+
+  it("is not readable or writable from the browser", async () => {
+    await expect(as(BS_USER, "select * from service_catalog")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("resolution time", () => {
+  const read = async () => (await db.query<{ resolved_at: string | null }>("select resolved_at from incidents where title_he = 'אירוע 0000000001'")).rows[0]!.resolved_at;
+  const set = (status: string, extra = "") => db.exec(`update incidents set status = '${status}'${extra} where title_he = 'אירוע 0000000001'`);
+
+  it("is set on resolve, kept on later edits and cleared on reopen", async () => {
+    expect(await read()).toBeNull();
+    await set("RESOLVED");
+    const first = await read();
+    expect(first).not.toBeNull();
+    await set("RESOLVED", ", resolved_at = '2000-01-01'");
+    expect(await read()).toEqual(first);
+    await set("OPEN");
+    expect(await read()).toBeNull();
   });
 });
 

@@ -23,6 +23,7 @@
    2. `supabase/migrations/002_rls.sql`
    3. `supabase/migrations/003_grants.sql`
    4. `supabase/migrations/004_identifiers.sql`
+   5. `supabase/migrations/005_resolved_at_service_catalog.sql`
 4. **מנהל מערכת ראשון.** הסיסמה מוקלדת בטרמינל ולא מופיעה על המסך.
    ```bash
    npm run create-admin -- --email you@example.com --name "שם מלא"

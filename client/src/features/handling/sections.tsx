@@ -59,9 +59,11 @@ export function ServiceImpactPanel({ incident }: { incident: Incident }) {
                 <div className="min-w-0">
                   <p className="font-medium text-ink">{n.name_he}</p>
                   <p className="mt-0.5 flex flex-wrap gap-x-4 text-xs text-ink-3">
-                    <span>
-                      משרת <Num>{formatNumber(n.population_served)}</Num> תושבים
-                    </span>
+                    {n.population_served > 0 && (
+                      <span>
+                        משרת <Num>{formatNumber(n.population_served)}</Num> תושבים
+                      </span>
+                    )}
                     {n.backup_type && (
                       <span>
                         גיבוי: {n.backup_type}

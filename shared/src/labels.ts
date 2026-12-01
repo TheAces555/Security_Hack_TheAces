@@ -125,3 +125,10 @@ export const HANDLING_STATE_HE: Record<import("./api.ts").HandlingState, string>
   in_progress: "בטיפול",
   handled: "טופל",
 };
+
+export const SERVICE_NODE_TYPE_HE: Record<import("./types.ts").ServiceNodeType, string> = {
+  CRITICAL_SERVICE: "שירות קריטי",
+  INFRASTRUCTURE: "תשתית",
+  IT_SYSTEM: "מערכת מידע",
+  COMMS: "תקשורת",
+};
