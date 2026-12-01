@@ -1,0 +1,4 @@
+/* TEMPORARY scaffold (Team A) – Foundation owns the global CSS and replaces this file.
+   When it does, keep `@import "tailwindcss"` there and add the status feature CSS import. */
+@import 'tailwindcss';
+@import './features/status/status.css';
