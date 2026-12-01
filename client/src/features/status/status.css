@@ -1,0 +1,218 @@
+/* Status screen (Team A): feature tokens + animations.
+   Imported by components/StatusPage.tsx, so Foundation's client/src/app/theme.css stays untouched.
+   This file compiles its own Tailwind utilities layer for the tokens below only (bg-forest, text-ember-ink, ...).
+   It loads no default theme, so it never overrides the shared tokens; the breakpoint and spacing values
+   repeat Tailwind's defaults so responsive variants of these tokens still work. */
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  /* Feature-only tokens. Shared ones (ink, paper, line, brown, sky, brown-ink, sky-ink, font)
+     come from client/src/app/theme.css and are not redefined here. */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --spacing: 0.25rem;
+
+  --color-brown-soft: #f2ece3;
+  --color-sage: #7d9b76;
+  --color-sage-ink: #46613f;
+  --color-sage-soft: #eaf0e7;
+  --color-sky-soft: #e8f2f7;
+  --color-forest: #26332d;
+  --color-forest-2: #33443b;
+  --color-forest-3: #46584f;
+  --color-muted: #5b655f;
+
+  /* Red-orange for critical / high (spec) */
+  --color-ember: #c8442c;
+  --color-ember-ink: #9a2e1b;
+  --color-ember-soft: #fcebe5;
+  --color-flame: #e07b39;
+  --color-amber-ink: #8a4712;
+  --color-amber-soft: #fcf0e1;
+
+  --shadow-card: 0 1px 2px rgb(38 51 45 / 0.05), 0 6px 20px -8px rgb(38 51 45 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(38 51 45 / 0.06), 0 14px 32px -12px rgb(38 51 45 / 0.22);
+}
+
+.status-root {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- keyframes ---------- */
+@keyframes st-reveal {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes st-pulse-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes st-scan {
+  /* RTL: travels from the inline-start (right) edge to the left. Overshoot sized by --scan-end. */
+  from { transform: translateX(110%); }
+  to { transform: translateX(var(--scan-end, -300%)); }
+}
+@keyframes st-grow {
+  from { transform: scaleX(0); }
+}
+@keyframes st-shimmer {
+  from { transform: translateX(120%); }
+  to { transform: translateX(-240%); }
+}
+@keyframes st-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes st-core {
+  0%, 100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgb(125 155 118 / 0.55); }
+  50% { transform: scale(1); box-shadow: 0 0 14px 4px rgb(125 155 118 / 0.45); }
+}
+@keyframes st-wave {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes st-sheen {
+  0%, 70% { transform: translateX(160%) skewX(-18deg); }
+  100% { transform: translateX(-360%) skewX(-18deg); }
+}
+@keyframes st-halo {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(200 68 44 / 0.35); }
+  50% { box-shadow: 0 0 0 6px rgb(200 68 44 / 0); }
+}
+@keyframes st-intensity {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
+}
+@keyframes st-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(200 68 44 / 0); opacity: 0.85; }
+  50% { box-shadow: 0 0 10px 2px rgb(224 123 57 / 0.55); opacity: 1; }
+}
+@keyframes st-toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+}
+@keyframes st-fade-in {
+  from { opacity: 0; }
+}
+@keyframes st-modal-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+}
+@keyframes st-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- utilities ---------- */
+.st-reveal {
+  animation: st-reveal 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+.st-live-dot { position: relative; display: inline-block; }
+.st-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: st-pulse-ring 2.4s ease-out infinite;
+}
+
+.st-lift { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.st-lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+
+.st-row { transition: transform 0.2s ease, background-color 0.2s ease; }
+.st-row:hover { transform: translateX(-3px); }
+
+/* Moving scan line above the events table */
+.st-scanline { position: relative; overflow: hidden; height: 2px; background: rgb(164 200 219 / 0.25); }
+.st-scanline::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, var(--color-sky), var(--color-sage), transparent);
+  animation: st-scan 6s linear infinite;
+}
+
+/* Moving light at the top of stat cards */
+.st-topline { position: relative; overflow: hidden; height: 2px; }
+.st-topline::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 40%;
+  --scan-end: -260%;
+  background: linear-gradient(90deg, transparent, rgb(125 155 118 / 0.9), transparent);
+  animation: st-scan 5s ease-in-out infinite;
+}
+
+.st-grow { transform-origin: right; animation: st-grow 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); }
+[dir='ltr'] .st-grow { transform-origin: left; }
+
+.st-shimmer { position: relative; overflow: hidden; }
+.st-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: st-shimmer 3.2s ease-in-out infinite;
+  animation-delay: 1.4s;
+}
+
+/* Operational pulse widget */
+.st-orbit { animation: st-spin 14s linear infinite; }
+.st-orbit-rev { animation: st-spin 22s linear infinite reverse; }
+.st-core { animation: st-core 2.6s ease-in-out infinite; }
+.st-wave > span { transform-origin: bottom; animation: st-wave 1.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.18s); }
+.st-sheen { position: relative; overflow: hidden; }
+.st-sheen::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(164 200 219 / 0.25), transparent);
+  animation: st-sheen 7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Micro bars next to readiness rows */
+.st-micro > span { transform-origin: bottom; animation: st-wave 2.2s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.3s); }
+
+/* Critical "דרגה 4" badge */
+.st-halo { animation: st-halo 2.4s ease-in-out infinite; }
+.st-intensity > span { transform-origin: bottom; animation: st-intensity 1.4s ease-in-out infinite; }
+.st-intensity > span:nth-child(2) { animation-delay: -0.45s; }
+.st-intensity > span:nth-child(3) { animation-delay: -0.9s; }
+.st-sev-glow { animation: st-glow 2.8s ease-in-out infinite; }
+
+.st-toast-in { animation: st-toast-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.st-fade-in { animation: st-fade-in 0.25s ease both; }
+.st-modal-in { animation: st-modal-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.st-pop { animation: st-pop 0.5s ease; }
+
+/* Thin, unobtrusive horizontal scrollbars for mobile scrollers */
+.st-scroll { scrollbar-width: thin; scrollbar-color: rgb(38 51 45 / 0.25) transparent; }
+
+/* ---------- reduced motion: everything off, content stays fully visible ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .status-root *,
+  .status-root *::before,
+  .status-root *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .status-root .st-scanline::after,
+  .status-root .st-topline::after,
+  .status-root .st-shimmer::after,
+  .status-root .st-sheen::after,
+  .status-root .st-live-dot::after {
+    display: none;
+  }
+}
