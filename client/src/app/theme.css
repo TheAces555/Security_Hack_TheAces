@@ -1,0 +1,118 @@
+@import "tailwindcss";
+@import "@fontsource-variable/noto-sans-hebrew";
+
+/*
+ * Design tokens. The only colours in the app; teams use these, never raw hex.
+ *
+ * Base palette (chosen by the product owner):
+ *   brown #8B7355, green #7D9B76, white #F8F9F5, light blue #A4C8DB, text #26332D
+ * Neutrals are steps of the text colour. Green marks selection and "live"; brown marks the
+ * city identity; light blue is the calm information tint (water, recovering, info notes).
+ *
+ * Risk ramp: one hue, light → dark (low → critical), checked with the dataviz validator on
+ * white (ordinal checks pass). Always paired with a letter glyph and a Hebrew label.
+ */
+@theme {
+  --font-sans: "Noto Sans Hebrew Variable", "Noto Sans Hebrew", system-ui, sans-serif;
+
+  /* Base palette */
+  --color-brown: #8b7355;
+  --color-green: #7d9b76;
+  --color-paper: #f8f9f5;
+  --color-sky: #a4c8db;
+  --color-ink: #26332d;
+
+  /* Neutral steps from ink */
+  --color-surface: #ffffff;
+  --color-sunken: #eef0ea;
+  --color-line: #dde1d9;
+  --color-line-strong: #c5cbc2;
+  --color-ink-2: #4e5c55; /* secondary text, 7.2:1 on white */
+  --color-ink-3: #6b7770; /* muted text, 4.7:1 on white */
+
+  /* Darker steps of the palette for text and small marks (contrast ≥ 4.5:1 on white) */
+  --color-green-ink: #4f6b49;
+  --color-brown-ink: #6b5639;
+  --color-sky-ink: #3b6b85;
+  --color-green-wash: #e6eee3;
+  --color-sky-wash: #e4eff5;
+
+  /* Risk level ramp (low → critical) */
+  --color-risk-low: #d48f72;
+  --color-risk-medium: #c4643f;
+  --color-risk-high: #a3402a;
+  --color-risk-critical: #76271b;
+
+  /* Service status (always with a shape and a label) */
+  --color-status-ok: #5e8457;
+  --color-status-degraded: #b8861b;
+  --color-status-at-risk: #c4643f;
+  --color-status-down: #76271b;
+  --color-status-recovering: #3b6b85;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-green-ink);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-sky);
+}
+
+/* Leaflet stays LTR inside the RTL app */
+.leaflet-container {
+  direction: ltr;
+  font-family: var(--font-sans);
+  background: var(--color-sunken);
+}
+.leaflet-popup-content {
+  direction: rtl;
+  text-align: right;
+  font-size: var(--text-sm);
+  margin: 10px 12px;
+}
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 16px rgb(38 51 45 / 0.14);
+}
+
+/* Toasts enter once; reduced motion turns it off */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in {
+  animation: toast-in 180ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in { animation: none; }
+}
