@@ -6,11 +6,12 @@
  */
 import { Router } from "express";
 import { z } from "zod";
-import type { AgencyCityOption } from "@ccc/shared";
+import { AGENCY_BOARD_HOURS, type AgencyBoard, type AgencyCityOption } from "@ccc/shared";
 import { agencyMayAccessCity, requireAgency, requireCityUser } from "../core/auth.ts";
 import { db, must } from "../core/db.ts";
 import { asyncRoute, notFound, validate } from "../core/errors.ts";
 import { agencyRateLimit, cityRateLimit } from "../core/rateLimit.ts";
+import { buildAgencyBoard, type AgencyBoardRow } from "./agencyBoard.ts";
 import { ingestReport } from "./ingest.ts";
 
 export const ingestionRouter = Router();
@@ -56,6 +57,33 @@ ingestionRouter.get(
       center: { lat: c.center_lat, lng: c.center_lng, zoom: c.default_zoom },
       services: (nodes.data ?? []).filter((n) => n.city_id === c.id).map((n) => ({ key: n.key, nameHe: n.name_he, type: n.type })),
     }));
+    res.json(body);
+  }),
+);
+
+/** The agency's own reports: the last day, plus older ones that are still open. */
+ingestionRouter.get(
+  "/v1/agency/board",
+  requireAgency,
+  agencyRateLimit,
+  asyncRoute(async (req, res) => {
+    const now = new Date();
+    const since = new Date(now.getTime() - AGENCY_BOARD_HOURS * 3_600_000).toISOString();
+    const columns = "id, incident_id, title_he, reported_severity, created_at, seen_by_city, cities(city_code, name_he)";
+    // The agency id comes from the identity, never from the request.
+    const own = (incidents: string) => db().from("reports").select(`${columns}, ${incidents}(status, resolved_at)`).eq("agency_id", req.agency!.agencyId).order("created_at", { ascending: false }).limit(500);
+    const [recent, older] = await Promise.all([
+      own("incidents").gte("created_at", since),
+      own("incidents!inner").lt("created_at", since).neq("incidents.status", "RESOLVED"),
+    ]);
+    const items = buildAgencyBoard(must(recent, "agency board") as unknown as AgencyBoardRow[]);
+    const shown = new Set(items.map((i) => i.id));
+    const body: AgencyBoard = {
+      generated_at: now.toISOString(),
+      items,
+      // An incident the agency reported again today is already in the list above.
+      olderOpen: buildAgencyBoard(must(older, "agency board: older") as unknown as AgencyBoardRow[]).filter((i) => !shown.has(i.id)),
+    };
     res.json(body);
   }),
 );

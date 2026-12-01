@@ -1,300 +1,316 @@
 /**
  * Agency portal (/agency). OWNER: Team A.
- * An agency user reports an incident to a city that authorised the agency, and sees its own reports.
+ * A compact view of what this agency reported in the last day, across all cities.
+ * Reporting opens from the floating button and uses the same form as the city screen.
  * The server re-checks everything: the city list here is only a convenience.
  */
 import clsx from "clsx";
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { DOMAINS, DOMAIN_HE, REPORTED_SEVERITY_HE, type AgencyCityOption, type AgencyReportSubmission, type Domain, type Report } from "@ccc/shared";
-import { useAuth } from "../../app/auth.ts";
+import { Plus, X } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AGENCY_BOARD_HOURS, HANDLING_STATES, HANDLING_STATE_HE, type AgencyBoard, type AgencyBoardItem, type AgencyCityOption, type AgencyReportSubmission, type HandlingState } from "@ccc/shared";
 import { toast } from "../../app/toast.tsx";
-import { Button, EmptyState, Panel } from "../../app/ui.tsx";
+import { EmptyState, Panel } from "../../app/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { Num, formatDateTime } from "../../lib/format.tsx";
-import { supabase } from "../../lib/supabase.ts";
-import { LocationPicker } from "./LocationPicker.tsx";
+import { AddEventModal, type EventFormValues } from "../status/components/AddEventModal.tsx";
+import { SEVERITY_META } from "../status/constants.ts";
+import { toReportPayload } from "../status/data/live.ts";
+import "../status/status.css";
+import type { Severity } from "../status/types.ts";
+import { formatDuration } from "../status/utils/summary.ts";
+import { HourlyChart } from "./HourlyChart.tsx";
+import { byCity, perHour, sortItems, summarize, type CityRow } from "./stats.ts";
 
-const SEVERITIES = [1, 2, 3, 4, 5] as const;
-type Severity = (typeof SEVERITIES)[number];
+const POLL_MS = 10_000;
 
-/** Local time for <input type="datetime-local">, e.g. 2026-12-01T12:30 */
-function localNow(): string {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
-}
+/** The four levels of the report form. 1 and 2 are both "low". */
+const SEVERITY_OF: Record<AgencyBoardItem["reportedSeverity"], Severity> = { 1: "low", 2: "low", 3: "medium", 4: "high", 5: "critical" };
 
-const inputCls = "h-9 rounded-md border border-line-strong bg-surface px-3 text-ink focus:border-green-ink focus:outline-none";
+/** "older" is not a handling state: events from before the window that are still open. */
+type Tab = HandlingState | "older";
+const TAB_LABEL: Record<Tab, string> = { ...HANDLING_STATE_HE, older: `פתוחים מעל ${AGENCY_BOARD_HOURS} שעות` };
+const TABS: Tab[] = [...HANDLING_STATES, "older"];
+const EMPTY_TAB: Record<Tab, string> = {
+  untreated: "אין אירועים שממתינים לטיפול",
+  in_progress: "אין אירועים בטיפול",
+  handled: "עדיין לא טופלו אירועים",
+  older: "אין אירועים ישנים שנשארו פתוחים",
+};
 
-/**
- * A form row. `group` renders a <div role="group"> instead of a <label>: a label forwards every click
- * inside it to its first button, so a map (or anything with its own buttons) must never sit in one.
- */
-function Field({ label, optional, group, children }: { label: string; optional?: boolean; group?: boolean; children: ReactNode }) {
-  const id = useId();
-  const caption = (
-    <span id={id} className="text-ink-2">
-      {label}
-      {optional && <span className="ms-1 text-xs text-ink-3">(רשות)</span>}
-    </span>
-  );
-  return group ? (
-    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5 text-sm">
-      {caption}
-      {children}
-    </div>
-  ) : (
-    <label className="flex flex-col gap-1.5 text-sm">
-      {caption}
-      {children}
-    </label>
-  );
-}
+const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 export function AgencyPage() {
-  const me = useAuth((s) => s.me);
+  const [board, setBoard] = useState<AgencyBoard | null>(null);
   const [cities, setCities] = useState<AgencyCityOption[] | null>(null);
-  const [reports, setReports] = useState<(Report & { cities: { name_he: string } | null })[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [citiesError, setCitiesError] = useState<string | null>(null);
+  const [cityFilter, setCityFilter] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const [targetCity, setTargetCity] = useState("");
+  const [tab, setTab] = useState<Tab>("untreated");
 
-  const loadReports = useCallback(async () => {
-    // RLS returns only this agency's own reports.
-    const { data, error } = await supabase.from("reports").select("*, cities(name_he)").order("created_at", { ascending: false }).limit(50);
-    if (error) setLoadError(error.message);
-    else setReports((data as typeof reports) ?? []);
+  const loadBoard = useCallback(async () => {
+    try {
+      setBoard(await api.get<AgencyBoard>("/v1/agency/board"));
+      setBoardError(null);
+    } catch (e) {
+      // The last good board stays on screen.
+      setBoardError(errorText(e, "טעינת האירועים נכשלה"));
+    }
   }, []);
 
   useEffect(() => {
-    api
-      .get<AgencyCityOption[]>("/v1/cities")
-      .then(setCities)
-      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "טעינת הערים נכשלה"));
-    void loadReports();
-  }, [loadReports]);
+    void loadBoard();
+    const timer = setInterval(() => void loadBoard(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [loadBoard]);
 
-  return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 p-6">
-      <div>
-        <h1 className="text-xl font-semibold">דיווח על אירוע</h1>
-        <p className="mt-0.5 text-sm text-ink-2">
-          {me?.agency?.name_he} <Num className="font-mono text-xs text-ink-3">{me?.agency?.agency_code}</Num>
-        </p>
-      </div>
-      {loadError && <p role="alert" className="text-sm text-status-down">{loadError}</p>}
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <Panel title="דיווח חדש">
-          {cities === null ? (
-            <EmptyState>טוען…</EmptyState>
-          ) : cities.length === 0 ? (
-            <EmptyState>הגוף עדיין לא מורשה לדווח לאף עיר. פנו למנהל המערכת.</EmptyState>
-          ) : (
-            <ReportForm cities={cities} onSent={loadReports} />
-          )}
-        </Panel>
-
-        <Panel title="הדיווחים שלכם">
-          {reports === null ? (
-            <EmptyState>טוען…</EmptyState>
-          ) : reports.length === 0 ? (
-            <EmptyState>עדיין לא נשלחו דיווחים</EmptyState>
-          ) : (
-            <ul>
-              {reports.map((r) => (
-                <li key={r.id} className="border-b border-line px-4 py-3 last:border-b-0">
-                  <p className="font-medium">{r.title_he}</p>
-                  <p className="mt-0.5 text-xs text-ink-3">
-                    {r.cities?.name_he}, {DOMAIN_HE[r.domain]}, חומרה {REPORTED_SEVERITY_HE[r.reported_severity]}, <Num>{formatDateTime(r.created_at)}</Num>
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-3">{r.incident_id ? "התקבל ושויך לאירוע" : "התקבל"}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: () => Promise<void> }) {
-  const [cityCode, setCityCode] = useState(cities.length === 1 ? cities[0]!.cityCode : "");
-  const [domain, setDomain] = useState<Domain | "">("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [severity, setSeverity] = useState<Severity | null>(null);
-  const [occurredAt, setOccurredAt] = useState(localNow);
-  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [areaName, setAreaName] = useState("");
-  const [assets, setAssets] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const city = useMemo(() => cities.find((c) => c.cityCode === cityCode) ?? null, [cities, cityCode]);
-
-  function reset() {
-    setDomain("");
-    setTitle("");
-    setDescription("");
-    setSeverity(null);
-    setOccurredAt(localNow());
-    setLocation(null);
-    setAreaName("");
-    setAssets([]);
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!city) return setError("יש לבחור עיר");
-    if (!domain) return setError("יש לבחור תחום");
-    if (!severity) return setError("יש לבחור חומרה");
-    const when = new Date(occurredAt);
-    if (Number.isNaN(when.getTime())) return setError("זמן האירוע לא תקין");
-    if (when.getTime() > Date.now() + 5 * 60_000) return setError("זמן האירוע לא יכול להיות בעתיד");
-
-    const body: AgencyReportSubmission = {
-      cityCode: city.cityCode,
-      report: {
-        occurredAt: when.toISOString(),
-        domain,
-        titleHe: title.trim(),
-        descriptionHe: description.trim() || undefined,
-        reportedSeverity: severity,
-        lat: location?.lat,
-        lng: location?.lng,
-        areaName: areaName.trim() || undefined,
-        affectedAssetKeys: assets.length ? assets : undefined,
-      },
-    };
-    setBusy(true);
+  const loadCities = useCallback(async () => {
     try {
-      await api.post<{ reportId: string }>("/v1/reports", body);
-      toast(`הדיווח נשלח לעיריית ${city.nameHe}`, { tone: "success" });
-      reset();
-      await onSent();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "שליחת הדיווח נכשלה");
-    } finally {
-      setBusy(false);
+      setCities(await api.get<AgencyCityOption[]>("/v1/cities"));
+      setCitiesError(null);
+    } catch (e) {
+      setCitiesError(errorText(e, "טעינת הערים נכשלה"));
     }
+  }, []);
+  useEffect(() => void loadCities(), [loadCities]);
+
+  function openForm() {
+    // Authorisations can change while the page is open.
+    void loadCities();
+    if (cities && cities.length === 0) {
+      toast("הגוף עדיין לא מורשה לדווח לאף עיר. פנו למנהל המערכת", { tone: "error" });
+      return;
+    }
+    setTargetCity(cities?.length === 1 ? cities[0]!.cityCode : "");
+    setReporting(true);
   }
 
+  async function submit(values: EventFormValues) {
+    const city = cities?.find((c) => c.cityCode === targetCity);
+    if (!city) return;
+    try {
+      const body: AgencyReportSubmission = { cityCode: city.cityCode, report: toReportPayload(values) };
+      await api.post<{ reportId: string }>("/v1/reports", body);
+    } catch (e) {
+      // The form stays open with everything that was typed.
+      toast(errorText(e, "שליחת הדיווח נכשלה"), { tone: "error" });
+      return;
+    }
+    setReporting(false);
+    toast(`הדיווח נשלח לעיריית ${city.nameHe}`, { tone: "success" });
+    await loadBoard();
+  }
+
+  const items = board?.items ?? [];
+  const olderOpen = board?.olderOpen ?? [];
+  const cityRows = byCity(items);
+  const knownCities = new Map([...items, ...olderOpen].map((i) => [i.cityCode, i.cityNameHe]));
+  // A filtered city can drop off the board; the filter then falls back to all cities.
+  const activeCity = knownCities.has(cityFilter) ? cityFilter : "";
+  const inCity = (list: AgencyBoardItem[]) => (activeCity ? list.filter((i) => i.cityCode === activeCity) : list);
+  const shown = inCity(items);
+  const shownOlder = inCity(olderOpen);
+  const summary = summarize(shown);
+  const lists: Record<Tab, AgencyBoardItem[]> = {
+    untreated: shown.filter((i) => i.state === "untreated"),
+    in_progress: shown.filter((i) => i.state === "in_progress"),
+    handled: shown.filter((i) => i.state === "handled"),
+    older: shownOlder,
+  };
+  const error = boardError ?? citiesError;
+
+  const metrics: { label: string; value: ReactNode; tone?: string }[] = [
+    { label: "דיווחים", value: <Num>{shown.length}</Num> },
+    { label: HANDLING_STATE_HE.untreated, value: <Num>{summary.counts.untreated}</Num>, tone: summary.counts.untreated ? "text-alert" : undefined },
+    { label: "טרם נצפו בעירייה", value: <Num>{summary.unseen}</Num>, tone: summary.unseen ? "text-alert" : undefined },
+    { label: HANDLING_STATE_HE.in_progress, value: <Num>{summary.counts.in_progress}</Num> },
+    { label: HANDLING_STATE_HE.handled, value: <Num>{summary.counts.handled}</Num>, tone: summary.counts.handled ? "text-green-ink" : undefined },
+    { label: "זמן טיפול ממוצע", value: summary.averageMs === null ? <span className="text-sm font-normal text-ink-3">אין עדיין</span> : <bdi>{formatDuration(summary.averageMs)}</bdi> },
+  ];
+
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 p-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="עיר">
-          <select
-            required
-            value={cityCode}
-            onChange={(e) => {
-              setCityCode(e.target.value);
-              setLocation(null);
-              setAssets([]);
-            }}
-            className={inputCls}
-          >
-            <option value="">בחירת עיר</option>
-            {cities.map((c) => (
-              <option key={c.cityCode} value={c.cityCode}>
-                {c.nameHe} ({c.cityCode})
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="תחום">
-          <select required value={domain} onChange={(e) => setDomain(e.target.value as Domain)} className={inputCls}>
-            <option value="">בחירת תחום</option>
-            {DOMAINS.map((d) => (
-              <option key={d} value={d}>
-                {DOMAIN_HE[d]}
-              </option>
-            ))}
-          </select>
-        </Field>
+    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 pt-4 pb-24 sm:px-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="text-base font-semibold">
+          <Num>{AGENCY_BOARD_HOURS}</Num> השעות האחרונות
+        </h1>
+        {activeCity && (
+          <button type="button" onClick={() => setCityFilter("")} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-ink px-2.5 text-xs text-paper">
+            {knownCities.get(activeCity)}
+            <X aria-hidden className="size-3.5" />
+            <span className="sr-only">ביטול הסינון</span>
+          </button>
+        )}
       </div>
-
-      <Field label="כותרת">
-        <input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="מה קרה, במשפט אחד" className={inputCls} />
-      </Field>
-
-      <Field label="תיאור" optional>
-        <textarea
-          maxLength={4000}
-          rows={4}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="מה ראיתם, מה מושפע, מה כבר נעשה"
-          className="rounded-md border border-line-strong bg-surface px-3 py-2 text-ink focus:border-green-ink focus:outline-none"
-        />
-      </Field>
-
-      <fieldset className="flex flex-col gap-1.5 text-sm">
-        <legend className="mb-1.5 text-ink-2">חומרה</legend>
-        <div className="grid grid-cols-5 gap-1.5">
-          {SEVERITIES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={severity === s}
-              onClick={() => setSeverity(s)}
-              className={clsx(
-                "flex h-12 flex-col items-center justify-center rounded-md border text-xs transition-colors",
-                severity === s ? "border-ink bg-ink text-paper" : "border-line-strong bg-surface text-ink-2 hover:bg-sunken",
-              )}
-            >
-              <Num className="text-base font-semibold leading-none">{s}</Num>
-              <span className="mt-1">{REPORTED_SEVERITY_HE[s]}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <Field label="מתי קרה">
-        <input required type="datetime-local" dir="ltr" value={occurredAt} max={localNow()} onChange={(e) => setOccurredAt(e.target.value)} className={clsx(inputCls, "text-start")} />
-      </Field>
-
-      {city && (
-        <>
-          <Field label="מיקום מדויק" optional group>
-            <LocationPicker key={city.cityCode} center={city.center} value={location} onChange={setLocation} />
-          </Field>
-          <Field label="שם האזור" optional>
-            <input maxLength={200} value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder="שכונה, רחוב או מתקן" className={inputCls} />
-          </Field>
-          <div className="flex flex-col gap-1.5 text-sm">
-            <span className="text-ink-2">
-              שירותים שנפגעו <span className="text-xs text-ink-3">(רשות)</span>
-            </span>
-            {city.services.length === 0 ? (
-              <span className="text-xs text-ink-3">לעיר הזו עדיין לא הוגדרו שירותים</span>
-            ) : (
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {city.services.map((s) => (
-                  <label key={s.key} className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={assets.includes(s.key)}
-                      onChange={(e) => setAssets((a) => (e.target.checked ? [...a, s.key] : a.filter((k) => k !== s.key)))}
-                      className="size-4 accent-[var(--color-green-ink)]"
-                    />
-                    {s.nameHe}
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-        </>
-      )}
 
       {error && (
         <p role="alert" className="text-sm text-status-down">
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" disabled={busy} className="h-10">
-        {busy ? "שולח…" : "שליחת דיווח"}
-      </Button>
-    </form>
+
+      {!board ? (
+        !boardError && <p className="text-sm text-ink-3">טוען…</p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+            {metrics.map((m) => (
+              <div key={m.label} className="flex flex-col-reverse justify-end gap-1 bg-surface px-3 py-2.5">
+                <dt className="text-xs text-ink-3">{m.label}</dt>
+                <dd className={clsx("text-xl leading-7 font-semibold", m.tone)}>{m.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+            <Panel>
+              <div role="group" aria-label="סינון לפי מצב טיפול" className="flex flex-wrap gap-x-1 border-b border-line px-2">
+                {TABS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={tab === t}
+                    onClick={() => setTab(t)}
+                    className={clsx("-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-sm", tab === t ? "border-ink font-semibold text-ink" : "border-transparent text-ink-3 hover:text-ink")}
+                  >
+                    {TAB_LABEL[t]}
+                    <Num className={clsx("text-xs", t === "older" && lists.older.length > 0 && "font-semibold text-alert")}>{lists[t].length}</Num>
+                  </button>
+                ))}
+              </div>
+              <EventTable tab={tab} items={sortItems(lists[tab])} now={new Date(board.generated_at)} />
+            </Panel>
+
+            <div className="flex min-w-0 flex-col gap-3">
+              <Panel title="לפי עיר">
+                <CityTable rows={cityRows} selected={activeCity} onSelect={(code) => setCityFilter(code === activeCity ? "" : code)} />
+              </Panel>
+              <Panel title="דיווחים לפי שעה">
+                <HourlyChart buckets={perHour(shown, new Date(board.generated_at), AGENCY_BOARD_HOURS)} />
+              </Panel>
+            </div>
+          </div>
+        </>
+      )}
+
+      <button
+        type="button"
+        onClick={openForm}
+        disabled={!cities}
+        aria-label="הוספת אירוע"
+        title="הוספת אירוע"
+        className="fixed end-5 bottom-5 z-40 grid size-12 place-items-center rounded-full bg-ink text-paper shadow-[0_8px_24px_rgb(38_51_45/0.35)] transition-colors hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-ink disabled:opacity-50"
+      >
+        <Plus aria-hidden className="size-6" />
+      </button>
+
+      {reporting && cities && (
+        <div dir="rtl" lang="he" className="status-root">
+          <AddEventModal
+            citySelect={{ options: cities.map((c) => ({ code: c.cityCode, name: c.nameHe })), value: targetCity, onChange: setTargetCity }}
+            serviceOptions={(cities.find((c) => c.cityCode === targetCity)?.services ?? []).map((s) => ({ key: s.key, name: s.nameHe }))}
+            cityCenter={cities.find((c) => c.cityCode === targetCity)?.center ?? null}
+            onClose={() => setReporting(false)}
+            onSubmit={submit}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const th = "px-3 py-1.5 text-start font-normal whitespace-nowrap";
+const td = "px-3 py-2 align-top";
+
+function EventTable({ tab, items, now }: { tab: Tab; items: AgencyBoardItem[]; now: Date }) {
+  if (items.length === 0) return <EmptyState>{EMPTY_TAB[tab]}</EmptyState>;
+  const handled = tab === "handled";
+  return (
+    <div className="max-h-[calc(100dvh-19rem)] min-h-40 overflow-auto">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-surface text-xs text-ink-3 shadow-[0_1px_0_var(--color-line)]">
+          <tr>
+            <th className={th}>אירוע</th>
+            <th className={th}>חומרה</th>
+            <th className={th}>{handled ? "טופל תוך" : "ממתין"}</th>
+            {!handled && <th className={clsx(th, "max-sm:hidden")}>בעירייה</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => {
+            const severity = SEVERITY_META[SEVERITY_OF[item.reportedSeverity]];
+            const Icon = severity.icon;
+            const until = item.resolvedAt ? Date.parse(item.resolvedAt) : now.getTime();
+            return (
+              <tr key={item.id} className="border-b border-line last:border-b-0">
+                <td className={clsx(td, "w-full sm:max-w-0")}>
+                  {/* Title is user input: rendered as plain text. */}
+                  <p className="line-clamp-2 font-medium break-words sm:line-clamp-1" title={item.titleHe}>
+                    {item.titleHe}
+                  </p>
+                  <p className="text-xs text-ink-3">
+                    {item.cityNameHe}, <Num>{formatDateTime(item.reportedAt)}</Num>
+                  </p>
+                  {/* On narrow screens the "בעירייה" column moves under the title. */}
+                  {!handled && !item.seenByCity && <p className="text-xs font-semibold text-alert sm:hidden">טרם נצפה בעירייה</p>}
+                </td>
+                <td className={clsx(td, "whitespace-nowrap")}>
+                  <span className={clsx("inline-flex items-center gap-1 text-xs font-medium", severity.ink)}>
+                    <Icon aria-hidden className="size-3.5" />
+                    {severity.label}
+                  </span>
+                </td>
+                <td className={clsx(td, "text-xs whitespace-nowrap text-ink-2")}>
+                  {handled && !item.resolvedAt ? "לא ידוע" : <bdi>{formatDuration(Math.max(0, until - Date.parse(item.reportedAt)))}</bdi>}
+                </td>
+                {!handled && (
+                  <td className={clsx(td, "text-xs whitespace-nowrap max-sm:hidden", item.seenByCity ? "text-ink-3" : "font-semibold text-alert")}>{item.seenByCity ? "נצפה" : "טרם נצפה"}</td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CityTable({ rows, selected, onSelect }: { rows: CityRow[]; selected: string; onSelect: (code: string) => void }) {
+  if (rows.length === 0) return <EmptyState>אין דיווחים</EmptyState>;
+  return (
+    <div className="max-h-64 overflow-auto">
+      <table className="w-full text-sm">
+        <thead className="text-xs text-ink-3">
+          <tr className="border-b border-line">
+            <th className={th}>עיר</th>
+            <th className={th}>פתוחים</th>
+            <th className={th}>טופלו</th>
+            <th className={th}>זמן ממוצע</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const open = r.counts.untreated + r.counts.in_progress;
+            return (
+              <tr key={r.code} className={clsx("border-b border-line last:border-b-0", r.code === selected && "bg-green-wash")}>
+                <td className={td}>
+                  <button type="button" aria-pressed={r.code === selected} onClick={() => onSelect(r.code)} className="text-start font-medium underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+                    {r.name}
+                  </button>
+                </td>
+                <td className={td}>
+                  <Num className={open ? undefined : "text-ink-3"}>{open}</Num>
+                </td>
+                <td className={td}>
+                  <Num className={r.counts.handled ? undefined : "text-ink-3"}>{r.counts.handled}</Num>
+                </td>
+                <td className={clsx(td, "text-xs whitespace-nowrap text-ink-2")}>{r.averageMs === null ? <span className="text-ink-3">אין עדיין</span> : <bdi>{formatDuration(r.averageMs)}</bdi>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
