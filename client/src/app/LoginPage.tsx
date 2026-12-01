@@ -71,7 +71,6 @@ export function LoginPage() {
             {busy ? "נכנס…" : "כניסה"}
           </Button>
         </form>
-        <p className="mt-4 text-xs text-ink-3">סביבת הדגמה. כל הנתונים במערכת בדויים.</p>
       </div>
     </div>
   );
