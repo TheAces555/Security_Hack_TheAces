@@ -52,7 +52,7 @@ function CityStatusPill() {
   return (
     <span
       className={clsx(
-        "inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium",
+        "inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium",
         open === 0 ? "bg-green-wash text-green-ink" : level === "critical" ? "bg-risk-critical text-white" : "bg-sunken text-ink",
       )}
       title="מחובר לעדכונים חיים"
@@ -79,29 +79,30 @@ export function Shell() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-6 border-b border-line bg-surface px-5">
-        <div className="flex items-baseline gap-2">
+      {/* Wide: one 56px row. Narrow: brand + user on the first row, the screen tabs on a scrollable second row. */}
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-line bg-surface px-3 sm:px-5 lg:h-14 lg:flex-nowrap lg:gap-x-6">
+        <div className="flex h-14 min-w-0 items-center gap-2 lg:h-auto">
           {city ? (
             <>
-              <span className="text-base font-semibold text-ink">עיריית {city.name_he}</span>
-              <Num className="rounded-sm border border-brown/40 px-1.5 font-mono text-xs text-brown-ink">{city.city_code}</Num>
+              <span className="truncate text-base font-semibold text-ink">עיריית {city.name_he}</span>
+              <Num className="hidden rounded-sm border border-brown/40 px-1.5 font-mono text-xs text-brown-ink sm:inline">{city.city_code}</Num>
             </>
           ) : (
             <>
-              <span className="text-base font-semibold text-ink">{isAdmin ? "מרכז שליטה עירוני" : (me?.agency?.name_he ?? "")}</span>
+              <span className="truncate text-base font-semibold text-ink">{isAdmin ? "מרכז שליטה עירוני" : (me?.agency?.name_he ?? "")}</span>
               {me?.agency && <Num className="rounded-sm border border-brown/40 px-1.5 font-mono text-xs text-brown-ink">{me.agency.agency_code}</Num>}
             </>
           )}
         </div>
 
-        <nav aria-label="מסכים" className="flex h-full items-stretch gap-1">
+        <nav aria-label="מסכים" className="order-last -mx-3 flex h-11 w-[calc(100%+1.5rem)] items-stretch gap-1 overflow-x-auto border-t border-line px-1.5 sm:-mx-5 sm:w-[calc(100%+2.5rem)] sm:px-3.5 lg:order-none lg:mx-0 lg:h-full lg:w-auto lg:border-t-0 lg:px-0">
           {nav.map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               className={({ isActive }) =>
                 clsx(
-                  "relative flex items-center px-3 text-sm transition-colors",
+                  "relative flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors",
                   isActive ? "font-medium text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-green" : "text-ink-2 hover:text-ink",
                 )
               }
@@ -111,11 +112,15 @@ export function Shell() {
           ))}
         </nav>
 
-        <div className="ms-auto flex items-center gap-5">
+        <div className="ms-auto flex h-14 shrink-0 items-center gap-3 sm:gap-5 lg:h-auto">
           {city && <CityStatusPill />}
-          {city && <CityClock />}
-          <div className="flex items-center gap-2 border-s border-line ps-5">
-            <div className="text-end leading-tight">
+          {city && (
+            <span className="hidden sm:inline">
+              <CityClock />
+            </span>
+          )}
+          <div className="flex items-center gap-2 sm:border-s sm:border-line sm:ps-5">
+            <div className="hidden text-end leading-tight md:block">
               <p className="text-sm text-ink">{me?.profile.full_name}</p>
               <p className="text-xs text-ink-3">{me ? ROLE_HE[me.profile.role] : ""}</p>
             </div>

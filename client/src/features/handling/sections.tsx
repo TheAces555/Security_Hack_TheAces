@@ -177,7 +177,7 @@ function TaskRow({ task }: { task: Task }) {
   return (
     <li className="border-b border-line px-4 py-3 last:border-b-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={`min-w-0 flex-1 ${done ? "text-ink-3 line-through" : "font-medium text-ink"}`}>{task.title_he}</span>
+        <span className={`min-w-0 flex-1 basis-40 [overflow-wrap:anywhere] ${done ? "text-ink-3 line-through" : "font-medium text-ink"}`}>{task.title_he}</span>
         <span className={`text-xs ${PRIORITY_TONE[task.priority]}`}>{PRIORITY_HE[task.priority]}</span>
         {task.due_at && (
           <span className="text-xs text-ink-3">
@@ -206,7 +206,7 @@ function TaskRow({ task }: { task: Task }) {
         </label>
         <select
           id={`as-${task.id}`}
-          className={`${field} min-w-40`}
+          className={`${field} min-w-0 flex-1 sm:min-w-40 sm:flex-none`}
           value={task.assigned_resource_id ?? ""}
           onChange={(e) => void run(() => handlingApi.assignTask(task.id, e.target.value || null), "השיבוץ עודכן")}
         >
@@ -267,7 +267,7 @@ function NewTaskForm({ incidentId }: { incidentId: string }) {
 
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2 border-t border-line px-4 py-3">
-      <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-ink-3">
+      <label className="flex w-full flex-col gap-1 text-xs text-ink-3 sm:w-auto sm:min-w-48 sm:flex-1">
         משימה חדשה
         <input className={field} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="לדוגמה: ניתוק רשת המוקד מהרשת העירונית" />
       </label>
@@ -283,7 +283,7 @@ function NewTaskForm({ incidentId }: { incidentId: string }) {
       </label>
       <label className="flex flex-col gap-1 text-xs text-ink-3">
         יעד (לא חובה)
-        <input type="datetime-local" dir="ltr" className={field} value={due} onChange={(e) => setDue(e.target.value)} />
+        <input type="datetime-local" dir="ltr" className={`${field} min-w-0`} value={due} onChange={(e) => setDue(e.target.value)} />
       </label>
       <Button type="submit" variant="primary" disabled={busy || !title.trim()}>
         הוספה
@@ -317,7 +317,7 @@ export function ReportsPanel({ incident }: { incident: Incident }) {
         <ul>
           {own.map((r) => (
             <li key={r.id} className="border-b border-line px-4 py-3 last:border-b-0">
-              <p className="font-medium text-ink">{r.title_he}</p>
+              <p className="font-medium text-ink [overflow-wrap:anywhere]">{r.title_he}</p>
               <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-ink-3">
                 <span>{SOURCE_HE[r.source_channel]}</span>
                 <span>
@@ -328,7 +328,7 @@ export function ReportsPanel({ incident }: { incident: Incident }) {
                 </span>
               </p>
               {/* Untrusted external text: plain text only. */}
-              {r.description_he && <p className="mt-1 text-sm text-ink-2">{r.description_he}</p>}
+              {r.description_he && <p className="mt-1 text-sm text-ink-2 [overflow-wrap:anywhere]">{r.description_he}</p>}
             </li>
           ))}
         </ul>
@@ -350,7 +350,7 @@ function ContradictionRow({ id, text, between, resolved, note }: { id: string; t
         note && <p className="mt-1 text-xs text-ink-2">הכרעה: {note}</p>
       ) : (
         <form
-          className="mt-2 flex gap-2"
+          className="mt-2 flex flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (draft.trim()) void run(() => handlingApi.resolveContradiction(id, draft.trim()), "הסתירה הוכרעה");
@@ -359,7 +359,7 @@ function ContradictionRow({ id, text, between, resolved, note }: { id: string; t
           <label className="sr-only" htmlFor={`cr-${id}`}>
             הכרעה
           </label>
-          <input id={`cr-${id}`} className={`${field} flex-1`} value={draft} maxLength={1000} onChange={(e) => setDraft(e.target.value)} placeholder="מה נמצא באימות?" />
+          <input id={`cr-${id}`} className={`${field} min-w-0 flex-1 basis-40`} value={draft} maxLength={1000} onChange={(e) => setDraft(e.target.value)} placeholder="מה נמצא באימות?" />
           <Button type="submit" disabled={!draft.trim()}>
             הכרעה
           </Button>
@@ -394,7 +394,7 @@ export function TimelinePanel({ incident }: { incident: Incident }) {
         <label className="sr-only" htmlFor="tl-note">
           הערה חדשה
         </label>
-        <input id="tl-note" className={`${field} flex-1`} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="הוספת הערה ליומן" />
+        <input id="tl-note" className={`${field} min-w-0 flex-1`} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="הוספת הערה ליומן" />
         <Button type="submit" disabled={busy || !note.trim()}>
           הוספה
         </Button>
@@ -408,7 +408,7 @@ export function TimelinePanel({ incident }: { incident: Incident }) {
               <bdi className="w-12 shrink-0 text-xs text-ink-3 tabular-nums">{formatTime(t.ts)}</bdi>
               <div className="min-w-0">
                 <span className="text-xs text-ink-3">{TIMELINE_KIND_HE[t.kind]} · </span>
-                <span className="text-sm text-ink">{t.text_he}</span>
+                <span className="text-sm text-ink [overflow-wrap:anywhere]">{t.text_he}</span>
               </div>
             </li>
           ))}

@@ -48,17 +48,17 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
   const resolved = incident.status === "RESOLVED";
 
   return (
-    <div className="flex flex-col gap-5 p-6">
+    <div className="flex flex-col gap-4 p-3 sm:gap-5 sm:p-6">
       <Link to="/incident" className="inline-flex w-fit items-center gap-1.5 text-sm text-ink-2 hover:text-ink">
         <ArrowRight aria-hidden className="size-4" />
         כל השירותים המושפעים
       </Link>
 
       {/* 1. Header */}
-      <header className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+      <header className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-ink">{incident.title_he}</h1>
+            <h1 className="text-lg font-semibold text-ink [overflow-wrap:anywhere] sm:text-xl">{incident.title_he}</h1>
             <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
               <span>{attackType}</span>
               <span>
@@ -71,7 +71,7 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
         </div>
 
         <div className="flex flex-wrap items-end gap-4">
-          <label className="flex flex-col gap-1 text-xs text-ink-3">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-ink-3 max-sm:flex-1">
             סטטוס
             <select
               className={field}
@@ -92,10 +92,10 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-xs text-ink-3">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-ink-3 max-sm:flex-1">
             אחראי על האירוע
             <select
-              className={`${field} min-w-44`}
+              className={`${field} sm:min-w-44`}
               value={incident.owner_user_id ?? ""}
               disabled={!isCommander || !details}
               title={isCommander ? undefined : "רק מפקד/ת האירוע משייך/ת אחראי"}
@@ -111,7 +111,7 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
           </label>
 
           {isCommander && !resolved && !closing && (
-            <Button className="ms-auto" onClick={() => setClosing(true)}>
+            <Button className="ms-auto max-sm:w-full" onClick={() => setClosing(true)}>
               סגירת האירוע
             </Button>
           )}
@@ -121,7 +121,7 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
         {!isCommander && <p className="text-xs text-ink-3">שינוי סטטוס, שיוך אחראי וסגירה: מפקד/ת האירוע בלבד.</p>}
       </header>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid gap-4 sm:gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <ServiceImpactPanel incident={incident} />
           <TasksPanel incident={incident} />
@@ -175,7 +175,7 @@ function ClosePanel({ incident, openTasks, servicesNotOk, onCancel }: { incident
           className="rounded-md border border-line-strong bg-surface p-2 text-sm text-ink focus:border-green-ink focus:outline-none"
         />
       </label>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" disabled={busy || !note.trim()}>
           {busy ? "סוגר…" : checks.every((c) => c.ok) ? "סגירת האירוע" : "סגירה למרות הפריטים הפתוחים"}
         </Button>

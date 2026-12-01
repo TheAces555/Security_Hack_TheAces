@@ -18,6 +18,6 @@ export function IncidentPage() {
 
   // Only this city's incidents are in the store (RLS), so another city's id is simply "not found".
   const incident = incidents.find((i) => i.id === id);
-  if (!incident) return <div className="p-6"><EmptyState>{status === "live" ? "האירוע לא נמצא בעיר הזו" : "טוען…"}</EmptyState></div>;
+  if (!incident) return <div className="p-3 sm:p-6"><EmptyState>{status === "live" ? "האירוע לא נמצא בעיר הזו" : "טוען…"}</EmptyState></div>;
   return <IncidentHandling key={incident.id} incident={incident} />;
 }

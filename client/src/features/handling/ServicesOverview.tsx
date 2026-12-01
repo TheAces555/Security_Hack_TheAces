@@ -41,7 +41,7 @@ export function ServicesOverview() {
   const affected = rows.filter((r) => r.node && r.incidents.length > 0).length;
 
   return (
-    <div className="flex flex-col gap-5 p-6">
+    <div className="flex flex-col gap-4 p-3 sm:gap-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-ink">טיפול באירועים</h1>
@@ -63,10 +63,10 @@ export function ServicesOverview() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-ink-3">
-                <th scope="col" className="px-4 py-2.5 text-start font-normal">
+                <th scope="col" className="px-3 py-2.5 text-start font-normal sm:px-4">
                   שירות מושפע
                 </th>
-                <th scope="col" className="w-40 px-4 py-2.5 text-start font-normal">
+                <th scope="col" className="w-24 px-3 py-2.5 text-start font-normal sm:w-40 sm:px-4">
                   אירועים פתוחים
                 </th>
               </tr>
@@ -91,32 +91,32 @@ function ServiceRow({ row, open, onToggle }: { row: Row; open: boolean; onToggle
   return (
     <>
       <tr className={clsx("border-b border-line last:border-b-0", count === 0 && "text-ink-3")}>
-        <td className="px-4 py-2.5">
+        <td className="px-3 py-2.5 sm:px-4">
           <button
             type="button"
             onClick={onToggle}
             disabled={count === 0}
             aria-expanded={open}
             aria-controls={panelId}
-            className="flex w-full items-center gap-3 text-start disabled:cursor-default"
+            className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-start disabled:cursor-default"
           >
             <ChevronDown aria-hidden className={clsx("size-4 shrink-0 text-ink-3 transition-transform", open && "rotate-180", count === 0 && "invisible")} />
             <span className={clsx("font-medium", count > 0 ? "text-ink" : "text-ink-3")}>{name}</span>
             {row.node && <ServiceStatusMark status={row.node.status} />}
           </button>
         </td>
-        <td className="px-4 py-2.5">
+        <td className="px-3 py-2.5 sm:px-4">
           <Num className={clsx("text-base", count > 0 ? "font-semibold text-ink" : "text-ink-3")}>{count}</Num>
         </td>
       </tr>
       {open && count > 0 && (
         <tr id={panelId} className="border-b border-line bg-sunken/60">
-          <td colSpan={2} className="px-4 py-2">
+          <td colSpan={2} className="px-2 py-2 sm:px-4">
             <ul className="flex flex-col">
               {row.incidents.map((i) => (
                 <li key={i.id}>
                   <Link to={incidentPath(i.id)} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md px-3 py-2 hover:bg-surface">
-                    <span className="min-w-0 flex-1 font-medium text-ink">{i.title_he}</span>
+                    <span className="min-w-0 flex-1 basis-48 font-medium text-ink [overflow-wrap:anywhere]">{i.title_he}</span>
                     <span className="text-xs text-ink-2">{INCIDENT_STATUS_HE[i.status]}</span>
                     <RiskScore score={i.risk_score} />
                   </Link>
