@@ -1,10 +1,8 @@
 import { useId, useMemo, useState } from 'react';
-import { ChevronRight, Funnel, RefreshCw, Search } from 'lucide-react';
+import { ChevronLeft, Funnel, Search } from 'lucide-react';
 import { CARD, SEVERITY_META, STATUSES, STATUS_META, UNASSIGNED_LABEL } from '../constants';
-import { useFoldState } from '../hooks/useFoldState';
 import type { CrisisEvent, EventStatus } from '../types';
 import { CriticalBadge } from './CriticalBadge';
-import { FoldBody, FoldToggle } from './Fold';
 import { RelativeTime } from './RelativeTime';
 import { SeverityTag, StatusDot } from './SeverityTag';
 
@@ -36,7 +34,6 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
   const [filter, setFilter] = useState<StatusFilter>('all');
   const searchId = useId();
   const filterId = useId();
-  const { folded, toggle } = useFoldState('events');
 
   const visible = useMemo(
     () => events.filter((e) => (filter === 'all' || e.status === filter) && matches(e, query.trim())),
@@ -45,16 +42,14 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
   const isFiltered = filter !== 'all' || query.trim() !== '';
 
   return (
-    <section aria-labelledby="events-title" className={`st-reveal overflow-hidden ${CARD}`} style={{ ['--i' as string]: 9 }}>
-      <div aria-hidden className="st-scanline" />
-
+    <section aria-labelledby="events-title" className={`overflow-hidden ${CARD}`}>
       {/* Toolbar: one line on wide screens */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
         <div className="min-w-0 flex-1">
-          <h2 id="events-title" className="text-sm font-medium text-ink">
-            אירועים פעילים
+          <h2 id="events-title" className="sr-only">
+            טבלת האירועים הפעילים
           </h2>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
             <span aria-live="polite">
               מוצגים <bdi className="text-ink">{visible.length}</bdi>
               {isFiltered && (
@@ -65,18 +60,9 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
               )}{' '}
               אירועים
             </span>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-center gap-1 text-sage-ink">
-              <RefreshCw aria-hidden className="size-3" />
-              מסונכרן בזמן אמת
-            </span>
           </p>
         </div>
 
-        <div className="sm:order-last">
-          <FoldToggle folded={folded} onToggle={toggle} controls="events-body" label="טבלת האירועים" />
-        </div>
-        {!folded && (
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative flex-1 sm:w-36 sm:flex-none">
             <label htmlFor={searchId} className="sr-only">
@@ -125,11 +111,9 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
             </button>
           )}
         </div>
-        )}
       </div>
 
       {/* Table: scrolls horizontally on small screens */}
-      <FoldBody id="events-body" folded={folded}>
       <div className="st-scroll overflow-x-auto" tabIndex={0} role="region" aria-labelledby="events-title">
         <table className="w-full min-w-[680px] border-collapse text-sm">
           <thead>
@@ -167,7 +151,6 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
           </tbody>
         </table>
       </div>
-      </FoldBody>
     </section>
   );
 }
@@ -196,7 +179,7 @@ function EventRow({
   return (
     <tr
       style={{ ['--i' as string]: Math.min(index, 10) }}
-      className="st-reveal st-row group border-b border-line last:border-0 hover:bg-paper"
+      className={`st-reveal st-row group border-b border-line last:border-0 ${resolved ? 'hover:bg-paper' : sev.row}`}
     >
       <td className="relative py-3 ps-5 pe-3 align-middle">
         {/* signature: the severity rail */}
@@ -256,7 +239,7 @@ function EventRow({
           className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-white hover:text-ink focus-visible:outline-2 focus-visible:outline-sky-ink"
         >
           {/* Points "forward" in reading direction: mirrored under RTL */}
-          <ChevronRight aria-hidden className="size-4 rtl:-scale-x-100" />
+          <ChevronLeft aria-hidden className="size-4" />
         </button>
       </td>
     </tr>

@@ -1,47 +1,76 @@
 import "leaflet/dist/leaflet.css";
-import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
-import { SERVICE_STATUS_HE, type City, type Incident, type ServiceNode, type ServiceStatus } from "@ccc/shared";
-import { incidentPath } from "../../app/nav.ts";
-import { Link } from "react-router";
-import { riskLevel } from "@ccc/shared";
+import L from "leaflet";
+import { useEffect } from "react";
+import { CircleMarker, MapContainer, TileLayer, useMap } from "react-leaflet";
+import { riskLevel, type City, type Incident, type Report, type ServiceNode } from "@ccc/shared";
 
-const STATUS_HEX: Record<ServiceStatus, string> = {
-  OK: "#5e8457",
-  RECOVERING: "#3b6b85",
-  DEGRADED: "#b8861b",
-  AT_RISK: "#c4643f",
-  DOWN: "#76271b",
-};
-const RISK_HEX = { critical: "#76271b", high: "#a3402a", medium: "#c4643f", low: "#d48f72" } as const;
+export type MapSeverity = ReturnType<typeof riskLevel>;
 
-/** Placeholder map (Team A owns the real one). Service nodes as small dots, incidents as larger rings. */
-export function StatusMap({ city, nodes, incidents }: { city: City; nodes: ServiceNode[]; incidents: Incident[] }) {
-  const nodeByKey = new Map(nodes.map((n) => [n.key, n]));
+/** Same hues as the status screen's severity colours (ember, flame, brown, sky). */
+export const SEVERITY_HEX: Record<MapSeverity, string> = { critical: "#c8442c", high: "#e07b39", medium: "#9a7656", low: "#6fa3c0" };
+const SEVERITY_RADIUS: Record<MapSeverity, number> = { critical: 18, high: 15, medium: 12, low: 10 };
+
+export interface PlacedIncident {
+  incident: Incident;
+  severity: MapSeverity;
+  at: [number, number];
+  /** true when the point comes from a reported location, false when it is the first affected service. */
+  reported: boolean;
+}
+
+/**
+ * Where to draw an incident: the average of its reports' pinned locations when any reporter gave one,
+ * else its first affected service on the map. null when neither exists.
+ */
+export function placeIncident(i: Incident, reports: Report[], nodeByKey: Map<string, ServiceNode>): PlacedIncident | null {
+  const pins = reports.filter((r) => r.incident_id === i.id && !r.is_duplicate && r.lat != null && r.lng != null);
+  const severity = riskLevel(i.risk_score);
+  if (pins.length) {
+    const lat = pins.reduce((s, r) => s + r.lat!, 0) / pins.length;
+    const lng = pins.reduce((s, r) => s + r.lng!, 0) / pins.length;
+    return { incident: i, severity, at: [lat, lng], reported: true };
+  }
+  const anchor = i.affected_service_keys.map((k) => nodeByKey.get(k)).find(Boolean);
+  return anchor ? { incident: i, severity, at: [anchor.lat, anchor.lng], reported: false } : null;
+}
+
+/** Re-frames the map on the visible incidents whenever the filter changes. */
+function FitToIncidents({ points, fitKey, fallback }: { points: [number, number][]; fitKey: string; fallback: { center: [number, number]; zoom: number } }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points.length === 0) map.setView(fallback.center, fallback.zoom);
+    else if (points.length === 1) map.setView(points[0]!, Math.max(map.getZoom(), 15));
+    else map.fitBounds(L.latLngBounds(points), { padding: [48, 48], maxZoom: 15 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey]);
+  return null;
+}
+
+/**
+ * City map: open incidents as rings coloured and sized by severity, on a quiet base map without labels
+ * (Esri Light Gray Canvas base, which carries no labels and needs no key; faded further in status.css).
+ */
+export function StatusMap({ city, placed, fitKey, onSelect }: { city: City; placed: PlacedIncident[]; fitKey: string; onSelect: (p: PlacedIncident) => void }) {
   return (
-    <MapContainer center={[city.center_lat, city.center_lng]} zoom={city.default_zoom} className="size-full" scrollWheelZoom>
-      <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' maxZoom={19} />
-      {nodes.map((n) => (
-        <CircleMarker key={n.id} center={[n.lat, n.lng]} radius={6} pathOptions={{ color: "#ffffff", weight: 2, fillColor: STATUS_HEX[n.status], fillOpacity: 1 }}>
-          <Popup>
-            <strong>{n.name_he}</strong>
-            <br />
-            {SERVICE_STATUS_HE[n.status]}
-          </Popup>
-        </CircleMarker>
+    <MapContainer center={[city.center_lat, city.center_lng]} zoom={city.default_zoom} className="st-map size-full" scrollWheelZoom>
+      <TileLayer
+        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+        attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+        maxNativeZoom={16}
+        maxZoom={18}
+      />
+      <FitToIncidents points={placed.map((p) => p.at)} fitKey={fitKey} fallback={{ center: [city.center_lat, city.center_lng], zoom: city.default_zoom }} />
+      {/* Lower severities first so critical rings sit on top. */}
+      {[...placed].sort((a, b) => a.incident.risk_score - b.incident.risk_score).map((p) => (
+        <CircleMarker
+          key={p.incident.id}
+          center={p.at}
+          radius={SEVERITY_RADIUS[p.severity]}
+          bubblingMouseEvents={false}
+          eventHandlers={{ click: () => onSelect(p) }}
+          pathOptions={{ color: SEVERITY_HEX[p.severity], weight: 3, fillColor: SEVERITY_HEX[p.severity], fillOpacity: 0.22, dashArray: p.reported ? undefined : "4 4" }}
+        />
       ))}
-      {incidents.map((i) => {
-        const anchor = i.affected_service_keys.map((k) => nodeByKey.get(k)).find(Boolean);
-        if (!anchor) return null;
-        return (
-          <CircleMarker key={i.id} center={[anchor.lat, anchor.lng]} radius={16} pathOptions={{ color: RISK_HEX[riskLevel(i.risk_score)], weight: 3, fillOpacity: 0.08 }}>
-            <Popup>
-              <strong>{i.title_he}</strong>
-              <br />
-              <Link to={incidentPath(i.id)}>לטיפול באירוע</Link>
-            </Popup>
-          </CircleMarker>
-        );
-      })}
     </MapContainer>
   );
 }

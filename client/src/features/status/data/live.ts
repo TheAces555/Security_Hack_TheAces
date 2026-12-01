@@ -10,7 +10,6 @@ import {
   type Report,
   type Resource,
   type ServiceNode,
-  type ServiceStatus,
   type Task,
 } from '@ccc/shared';
 import type { CrisisEvent, EventStatus, NewEventInput, Severity, StatusOverview } from '../types';
@@ -44,6 +43,9 @@ export function toReportPayload(v: Omit<NewEventInput, 'cityCode'>) {
     titleHe: v.title.trim(),
     descriptionHe: v.description?.trim() || undefined,
     areaName: v.location.trim(),
+    // Exact point from the map picker, when one was set.
+    lat: v.pin?.lat,
+    lng: v.pin?.lng,
     affectedAssetKeys: v.affectedServices ?? [],
     reportedSeverity: REPORTED_SEVERITY[v.severity],
     claims: { attack_type: v.category },
@@ -103,8 +105,33 @@ export function teamsByIncident(tasks: Task[], resources: Resource[]): Map<strin
   return out;
 }
 
-/** How hard a service is hit, as a share for the impact bars. */
-const IMPACT: Record<ServiceStatus, number> = { DOWN: 100, DEGRADED: 60, AT_RISK: 40, RECOVERING: 25, OK: 0 };
+/**
+ * How the damage of the open incidents splits across services. Every (incident, affected service) pair is one hit,
+ * so an incident that hurts water and internet gives each 50%. Percentages use largest remainders so they sum to 100.
+ */
+export function damageShare(incidents: Incident[], nodes: ServiceNode[]): StatusOverview['sectorLoad'] {
+  const nameOf = new Map(nodes.map((n) => [n.key, n.name_he]));
+  const hits = new Map<string, number>();
+  for (const i of incidents) {
+    if (i.status === 'RESOLVED') continue;
+    for (const key of new Set(i.affected_service_keys)) hits.set(key, (hits.get(key) ?? 0) + 1);
+  }
+  const total = [...hits.values()].reduce((a, b) => a + b, 0);
+  if (total === 0) return [];
+
+  const rows = [...hits].map(([key, count]) => {
+    const exact = (count / total) * 100;
+    return { id: key, label: nameOf.get(key) ?? key, count, percent: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
+  let missing = 100 - rows.reduce((a, r) => a + r.percent, 0);
+  for (const r of [...rows].sort((a, b) => b.rest - a.rest)) {
+    if (missing-- <= 0) break;
+    r.percent++;
+  }
+  return rows
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'he'))
+    .map(({ id, label, count, percent }) => ({ id, label, count, percent }));
+}
 
 export function toOverview(
   city: City,
@@ -113,11 +140,7 @@ export function toOverview(
   briefings: Briefing[],
   responseTime: StatusOverview['responseTime'],
 ): StatusOverview {
-  const impacted = nodes
-    .filter((n) => n.status !== 'OK')
-    .sort((a, b) => IMPACT[b.status] - IMPACT[a.status] || b.criticality - a.criticality)
-    .slice(0, 5)
-    .map((n) => ({ id: n.key, label: n.name_he, percent: IMPACT[n.status] }));
+  const impacted = damageShare(incidents, nodes);
 
   const latest = [...briefings].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   // "What happens next": the nearest prediction of the riskiest open incident (Team C fills these).
