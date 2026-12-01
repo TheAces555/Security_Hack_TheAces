@@ -29,7 +29,7 @@ export function StatusHeader({ cityName, cityCode, unreadCount, onNotifications,
       <div className="min-w-0">
         <h1 className="flex flex-wrap items-baseline gap-x-3 text-2xl font-semibold text-ink">
           תמונת מצב
-          <span className="text-sm font-normal text-muted">סקירה מבצעית אחודה בזמן אמת</span>
+          <span className="text-sm font-normal text-muted">אירועי סייבר והשפעתם על שירותי העיר</span>
         </h1>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span className="inline-flex items-center gap-1.5 font-medium text-sage-ink">

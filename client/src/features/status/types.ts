@@ -9,13 +9,15 @@ export interface CrisisEvent {
   id: string; // "INC-2847"
   cityCode: string; // 6 digits
   title: string;
-  category: string; // שריפה, תשתיות, תחבורה, חומ״ס, אוכלוסייה, ...
+  category: string; // attack type in the commander's language: כופר, מניעת שירות, פישינג, ...
   severity: Severity;
   emergencyLevel?: EmergencyLevel; // drives the "דרגה 4" badge
   status: EventStatus;
   deptCode: string | null; // handling department, 6 digits; null = "טרם הוקצה"
-  teamName?: string; // "צוות כיבוי אלפא"
+  teamName?: string; // "SOC עירוני – משמרת א׳"
   location: string;
+  /** City services this incident hurts, in plain words (Challenge 3: service impact, not IPs or malware). */
+  affectedServices?: string[];
   description?: string;
   updatedAt: string; // ISO
   linkedReportIds: string[];
@@ -42,6 +44,7 @@ export interface NewEventInput {
   description?: string;
   deptCode: string | null;
   teamName?: string;
+  affectedServices?: string[];
   /** UI-only: names of chosen attachments. Nothing is uploaded. */
   attachmentNames?: string[];
 }

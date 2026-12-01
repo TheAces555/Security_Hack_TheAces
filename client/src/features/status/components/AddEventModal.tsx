@@ -29,6 +29,7 @@ const EMPTY: EventFormValues = {
   description: '',
   deptCode: null,
   teamName: '',
+  affectedServices: [],
   attachmentNames: [],
 };
 
@@ -40,6 +41,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [files, setFiles] = useState<string[]>([]);
+  const [servicesText, setServicesText] = useState(() => (request.initial?.affectedServices ?? []).join(', '));
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const uid = useId();
@@ -72,7 +74,8 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
     }
     setSubmitting(true);
     try {
-      await onSubmit({ ...values, attachmentNames: files }, request.sourceReport);
+      const affectedServices = servicesText.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+      await onSubmit({ ...values, affectedServices, attachmentNames: files }, request.sourceReport);
     } finally {
       setSubmitting(false);
     }
@@ -144,13 +147,13 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                 aria-invalid={!!errors.title}
                 aria-describedby={errors.title ? `${fid('title')}-err` : undefined}
                 aria-required="true"
-                placeholder="לדוגמה: שריפה במבנה מגורים"
+                placeholder="לדוגמה: מתקפת כופר על מערכת הגבייה"
                 className={`${inputCls} h-11 border-line`}
               />
             </Field>
 
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field id={fid('category')} label="קטגוריה" required error={errors.category}>
+              <Field id={fid('category')} label="סוג תקיפה" required error={errors.category}>
                 <select
                   id={fid('category')}
                   value={values.category}
@@ -160,7 +163,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                   aria-required="true"
                   className={`${inputCls} h-11 border-line`}
                 >
-                  <option value="">בחירת קטגוריה…</option>
+                  <option value="">בחירת סוג תקיפה…</option>
                   {categories.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -177,7 +180,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                   aria-invalid={!!errors.location}
                   aria-describedby={errors.location ? `${fid('location')}-err` : undefined}
                   aria-required="true"
-                  placeholder="רחוב, שכונה או ציון דרך"
+                  placeholder="מערכת, מבנה או אתר"
                   className={`${inputCls} h-11 border-line`}
                 />
               </Field>
@@ -252,11 +255,25 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                   id={fid('team')}
                   value={values.teamName ?? ''}
                   onChange={(e) => set('teamName', e.target.value)}
-                  placeholder="לדוגמה: צוות כיבוי בטא"
+                  placeholder="לדוגמה: SOC עירוני"
                   className={`${inputCls} h-11 border-line`}
                 />
               </Field>
             </div>
+
+            <Field id={fid('services')} label="שירותים מושפעים">
+              <input
+                id={fid('services')}
+                value={servicesText}
+                onChange={(e) => setServicesText(e.target.value)}
+                placeholder="לדוגמה: מוקד 106, תשלומים מקוונים"
+                aria-describedby={`${fid('services')}-hint`}
+                className={`${inputCls} h-11 border-line`}
+              />
+              <p id={`${fid('services')}-hint`} className="mt-1 text-xs text-muted">
+                הפרדה בפסיקים. מה נפגע אצל התושבים, לא פרטים טכניים
+              </p>
+            </Field>
 
             <Field id={fid('description')} label="תיאור">
               <textarea
@@ -264,7 +281,7 @@ export function AddEventModal({ request, onClose, onSubmit }: Props) {
                 value={values.description ?? ''}
                 onChange={(e) => set('description', e.target.value)}
                 rows={3}
-                placeholder="מה ידוע כרגע, מי בשטח ומה נדרש"
+                placeholder="מה ידוע כרגע, מה כבר נעשה ומה נדרש מהמפקד"
                 className={`${inputCls} resize-y border-line py-2.5`}
               />
             </Field>

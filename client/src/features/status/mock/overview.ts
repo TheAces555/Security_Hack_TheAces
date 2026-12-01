@@ -1,4 +1,5 @@
-// Static mock values for the stat cards, AI insights and summary offsets (from docs/status-design-spec.md).
+// Static mock values for the stat cards, AI insights and summary offsets.
+// Layout from docs/status-design-spec.md, content converted to the Challenge 3 cyber scenario.
 // Only the mock repository may import this file.
 import { CITIES } from './presets';
 import type { StatusOverview } from '../types';
@@ -14,14 +15,15 @@ export function seedOverviews(now = Date.now()): StatusOverview[] {
       opsRoomActiveCount: 3,
       systemUptimePercent: 99.98,
       responseTimes: [
-        { id: 'fire', label: 'כיבוי והצלה', time: '04:12', trend: 'down', changePercent: 18 },
-        { id: 'ems', label: 'רפואה דחופה', time: '05:08', trend: 'down', changePercent: 7 },
-        { id: 'infra', label: 'תשתיות', time: '08:21', trend: 'flat', changePercent: 0 },
+        { id: 'soc', label: 'SOC עירוני', time: '04:12', trend: 'down', changePercent: 18 },
+        { id: 'it', label: 'צוות IT', time: '05:08', trend: 'down', changePercent: 7 },
+        { id: 'vendors', label: 'ספקים חיצוניים', time: '08:21', trend: 'flat', changePercent: 0 },
       ],
       sectorLoad: [
-        { id: 'north', label: 'צפון', percent: 82 },
-        { id: 'center', label: 'מרכז', percent: 48 },
-        { id: 'south', label: 'דרום', percent: 31 },
+        // Service impact: share of the service that is down or degraded right now.
+        { id: 'hotline', label: 'מוקד 106', percent: 82 },
+        { id: 'traffic', label: 'רמזורים ותנועה', percent: 48 },
+        { id: 'billing', label: 'גבייה ותשלומים', percent: 31 },
       ],
       teamReadiness: {
         readinessPercent: 87,
@@ -33,9 +35,9 @@ export function seedOverviews(now = Date.now()): StatusOverview[] {
       },
       aiInsights: {
         updatedAt: new Date(now - 60_000).toISOString(),
-        riskAssessment: { text: 'קיים סיכוי של {percent} להתפשטות השריפה למבנה סמוך', percent: 78 },
-        relatedEvents: 'הפסקת החשמל עשויה להשפיע על יכולת הפינוי באזור',
-        recommendedPriority: 'תגבור כיבוי בצפון המתחם ופינוי ציר גישה 4',
+        riskAssessment: { text: 'קיים סיכוי של {percent} שהכופר יתפשט למערכת הגבייה בשעה הקרובה', percent: 78 },
+        relatedEvents: 'שיבוש הרמזורים וההודעה המזויפת עלולים ליצור פינוי לא מתוכנן ועומס בצירים',
+        recommendedPriority: 'ניתוק רשת המוקד, הפעלת מוקד ידני חלופי והכוונת תנועה בציר הצפוני',
       },
     },
     {
@@ -45,14 +47,14 @@ export function seedOverviews(now = Date.now()): StatusOverview[] {
       opsRoomActiveCount: 1,
       systemUptimePercent: 99.95,
       responseTimes: [
-        { id: 'fire', label: 'כיבוי והצלה', time: '05:40', trend: 'flat', changePercent: 0 },
-        { id: 'ems', label: 'רפואה דחופה', time: '06:02', trend: 'down', changePercent: 4 },
-        { id: 'infra', label: 'תשתיות', time: '11:15', trend: 'up', changePercent: 9 },
+        { id: 'soc', label: 'SOC עירוני', time: '05:40', trend: 'flat', changePercent: 0 },
+        { id: 'it', label: 'צוות IT', time: '06:02', trend: 'down', changePercent: 4 },
+        { id: 'vendors', label: 'ספקים חיצוניים', time: '11:15', trend: 'up', changePercent: 9 },
       ],
       sectorLoad: [
-        { id: 'north', label: 'צפון', percent: 64 },
-        { id: 'center', label: 'מרכז', percent: 37 },
-        { id: 'south', label: 'דרום', percent: 22 },
+        { id: 'payments', label: 'תשלומים מקוונים', percent: 64 },
+        { id: 'parking', label: 'חניה עירונית', percent: 37 },
+        { id: 'mail', label: 'דואר ארגוני', percent: 22 },
       ],
       teamReadiness: {
         readinessPercent: 91,
@@ -64,9 +66,9 @@ export function seedOverviews(now = Date.now()): StatusOverview[] {
       },
       aiInsights: {
         updatedAt: new Date(now - 3 * 60_000).toISOString(),
-        riskAssessment: { text: 'קיים סיכוי של {percent} להרחבת הפסקת המים לרובע ד׳', percent: 41 },
-        relatedEvents: 'החסימה במחלף הצפוני מאטה את הגעת צוותי התיקון',
-        recommendedPriority: 'הכוונת תנועה במחלף הצפוני ותיעדוף צוות המים',
+        riskAssessment: { text: 'קיים סיכוי של {percent} שהמידע שדלף ישמש לפישינג ממוקד נגד תושבים', percent: 41 },
+        relatedEvents: 'הצפת אתר התשלומים החלה זמן קצר לאחר פרסום הנתונים מאפליקציית החניה',
+        recommendedPriority: 'הודעה לתושבים על הדליפה ותיעדוף החזרת אתר התשלומים',
       },
     },
   ];

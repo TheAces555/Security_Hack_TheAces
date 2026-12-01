@@ -122,11 +122,11 @@ export function StatCards({ overview }: { overview: StatusOverview }) {
       </StatCard>
 
       {/* Sector load */}
-      <StatCard index={1} title="עומס לפי גזרה" icon={<Gauge aria-hidden className="size-4" />}>
+      <StatCard index={1} title="פגיעה בשירותים" icon={<Gauge aria-hidden className="size-4" />}>
         <ul className="space-y-3">
           {overview.sectorLoad.map((s, i) => {
             const tone = s.percent >= 75 ? 'bg-ember' : s.percent >= 45 ? 'bg-brown' : 'bg-sage';
-            const level = s.percent >= 75 ? 'עומס גבוה' : s.percent >= 45 ? 'עומס בינוני' : 'עומס נמוך';
+            const level = s.percent >= 75 ? 'פגיעה גבוהה' : s.percent >= 45 ? 'פגיעה בינונית' : 'פגיעה נמוכה';
             return (
               <li key={s.id} style={{ ['--i' as string]: i + 8 }} className="st-reveal">
                 <div className="mb-1 flex items-center justify-between text-sm">
@@ -137,7 +137,7 @@ export function StatCards({ overview }: { overview: StatusOverview }) {
                 </div>
                 <div
                   role="progressbar"
-                  aria-label={`עומס בגזרת ${s.label}`}
+                  aria-label={`פגיעה בשירות ${s.label}`}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={s.percent}
@@ -155,7 +155,7 @@ export function StatCards({ overview }: { overview: StatusOverview }) {
       </StatCard>
 
       {/* Team readiness */}
-      <StatCard index={2} title="כשירות צוותים" icon={<Users aria-hidden className="size-4" />}>
+      <StatCard index={2} title="כשירות צוותי תגובה" icon={<Users aria-hidden className="size-4" />}>
         <div className="flex items-center gap-4">
           <ul className="flex-1 space-y-2">
             {overview.teamReadiness.rows.map((row, i) => (

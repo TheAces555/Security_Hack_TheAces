@@ -17,7 +17,7 @@ export function teamLabel(e: CrisisEvent): string {
 
 function matches(e: CrisisEvent, q: string): boolean {
   if (!q) return true;
-  const hay = [e.title, e.id, e.category, teamLabel(e), e.location].join(' ').toLowerCase();
+  const hay = [e.title, e.id, e.category, teamLabel(e), e.location, ...(e.affectedServices ?? [])].join(' ').toLowerCase();
   return hay.includes(q.toLowerCase());
 }
 
@@ -81,7 +81,7 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative flex-1 sm:w-36 sm:flex-none">
             <label htmlFor={searchId} className="sr-only">
-              חיפוש אירועים לפי שם, מזהה, קטגוריה או צוות
+              חיפוש אירועים לפי שם, מזהה, סוג תקיפה, צוות או שירות
             </label>
             <Search aria-hidden className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <input
@@ -90,7 +90,7 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="חיפוש"
-              title="חיפוש לפי שם, מזהה, קטגוריה או צוות"
+              title="חיפוש לפי שם, מזהה, סוג תקיפה, צוות או שירות"
               className={`${control} w-full ps-8 pe-3 placeholder:text-muted`}
             />
           </div>
@@ -134,7 +134,7 @@ export function EventsTable({ events, now, pendingIds, onStatusChange, onOpenDet
           <thead>
             <tr className="border-y border-line text-xs text-muted">
               <th scope="col" className="py-2 ps-5 pe-3 text-start font-normal">אירוע</th>
-              <th scope="col" className="px-3 py-2 text-start font-normal">קטגוריה</th>
+              <th scope="col" className="px-3 py-2 text-start font-normal">סוג תקיפה</th>
               <th scope="col" className="px-3 py-2 text-start font-normal">חומרה</th>
               <th scope="col" className="px-3 py-2 text-start font-normal">סטטוס</th>
               <th scope="col" className="px-3 py-2 text-start font-normal">צוות אחראי</th>
@@ -208,6 +208,13 @@ function EventRow({
         </div>
         <p className="mt-0.5 text-xs text-muted">
           <bdi className="font-mono">{e.id}</bdi>
+          {e.affectedServices && e.affectedServices.length > 0 && (
+            <>
+              <span aria-hidden> · </span>
+              <span className="sr-only">שירותים מושפעים: </span>
+              {e.affectedServices.join(', ')}
+            </>
+          )}
           <span className="sr-only">, מיקום: {e.location}</span>
         </p>
       </td>

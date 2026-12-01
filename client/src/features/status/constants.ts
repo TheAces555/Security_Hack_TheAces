@@ -76,16 +76,17 @@ export const STATUS_META: Record<EventStatus, StatusMeta> = {
 
 export const STATUSES: EventStatus[] = ['received', 'in_progress', 'monitoring', 'resolved'];
 
+/** Attack types in the commander's language: what happened, never raw IPs or malware names. */
 export const CATEGORIES = [
-  'שריפה',
-  'תשתיות',
-  'תחבורה',
-  'חומ״ס',
-  'אוכלוסייה',
-  'רפואה',
-  'ביטחון',
-  'תקשורת',
-  'סייבר – השפעה על שירותים',
+  'כופר',
+  'מניעת שירות (DoS)',
+  'השבתת מערכות IoT',
+  'חדירה למערכות שליטה',
+  'דליפת מידע',
+  'פישינג',
+  'השתלטות על חשבון',
+  'דיסאינפורמציה / Deepfake',
+  'מניפולציה במערכות AI',
 ] as const;
 
 export const UNASSIGNED_LABEL = 'טרם הוקצה';

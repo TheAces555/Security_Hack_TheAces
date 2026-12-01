@@ -21,14 +21,12 @@ const RELATIVE_TIME_REFRESH_MS = 30_000;
 
 /** Guess a category for a report-based draft from the sending department. */
 const CATEGORY_BY_DEPT: Record<string, string> = {
-  [DEPARTMENTS.fire.code]: 'שריפה',
-  [DEPARTMENTS.ambulance.code]: 'רפואה',
-  [DEPARTMENTS.electric.code]: 'תשתיות',
-  [DEPARTMENTS.water.code]: 'תשתיות',
-  [DEPARTMENTS.police.code]: 'ביטחון',
-  [DEPARTMENTS.hazmat.code]: 'חומ״ס',
-  [DEPARTMENTS.community.code]: 'אוכלוסייה',
-  [DEPARTMENTS.soc.code]: 'סייבר – השפעה על שירותים',
+  // A best guess only; the operator confirms it in the modal. SOC/CERT reports cover many types, so none.
+  [DEPARTMENTS.traffic.code]: 'השבתת מערכות IoT',
+  [DEPARTMENTS.water.code]: 'חדירה למערכות שליטה',
+  [DEPARTMENTS.electric.code]: 'חדירה למערכות שליטה',
+  [DEPARTMENTS.municipal106.code]: 'דיסאינפורמציה / Deepfake',
+  [DEPARTMENTS.it.code]: 'מניעת שירות (DoS)',
 };
 
 function draftFromReport(report: IncomingReport): Partial<EventFormValues> {

@@ -66,6 +66,7 @@ export function createMockStatusRepository(): StatusRepository {
       deptCode: input.deptCode,
       teamName: input.teamName?.trim() || undefined,
       location: input.location.trim(),
+      affectedServices: input.affectedServices?.map((x) => x.trim()).filter(Boolean),
       description: input.description?.trim() || undefined,
       updatedAt: new Date().toISOString(),
       linkedReportIds: [],
@@ -173,6 +174,7 @@ export function createMockStatusRepository(): StatusRepository {
         description: draft.description ?? `${report.sourceLabel}: ${report.text}`,
         deptCode: draft.deptCode !== undefined ? draft.deptCode : (sourceDept?.code ?? null),
         teamName: draft.teamName,
+        affectedServices: draft.affectedServices,
       });
       doLink(report, event);
       return { report: clone(report), event: clone(event) };

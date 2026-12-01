@@ -26,6 +26,12 @@ export const DEPARTMENTS = {
   community: { code: '777777', name: 'צוות קהילה', shortName: 'קהילה' },
   // TODO: confirm code with registration team
   hazmat: { code: '888888', name: 'יחידת חומ״ס', shortName: 'חומ״ס' },
+  // TODO: confirm code with registration team
+  it: { code: '999999', name: 'אגף מערכות מידע', shortName: 'IT' },
+  // TODO: confirm code with registration team
+  traffic: { code: '101010', name: 'אגף תנועה ותחבורה', shortName: 'תנועה' },
+  // TODO: confirm code with registration team
+  cert: { code: '131313', name: 'CERT לאומי', shortName: 'CERT' },
 } as const satisfies Record<string, Department>;
 
 export const DEPARTMENT_LIST: Department[] = Object.values(DEPARTMENTS);
