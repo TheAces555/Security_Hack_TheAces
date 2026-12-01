@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from "react-router";
 import { HOME_ROUTE } from "@ccc/shared";
 import { useAuth } from "./auth.ts";
 import { AdminPage } from "../features/admin/AdminPage.tsx";
+import { SituationPage } from "../features/admin/SituationPage.tsx";
 import { AgencyPage } from "../features/agency-portal/AgencyPage.tsx";
 import { AssessmentPage } from "../features/assessment/AssessmentPage.tsx";
 import { IncidentPage } from "../features/handling/IncidentPage.tsx";
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
       { path: "/incident/:id", element: <RequireAuth roles={[...CITY]}><IncidentPage /></RequireAuth> },
       { path: "/assessment", element: <RequireAuth roles={[...CITY]}><AssessmentPage /></RequireAuth> },
       { path: "/agency", element: <RequireAuth roles={["agency_user"]}><AgencyPage /></RequireAuth> },
+      { path: "/admin/situation", element: <RequireAuth roles={["admin"]}><SituationPage /></RequireAuth> },
       { path: "/admin", element: <RequireAuth roles={["admin"]}><AdminPage /></RequireAuth> },
     ],
   },

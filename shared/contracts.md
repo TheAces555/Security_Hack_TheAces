@@ -12,8 +12,9 @@ If a contract must change, update this file **in the same commit** and tell all 
 - `ingestReport(identity, cityCode, payload): Promise<{reportId}>` – `server/src/ingestion/ingest.ts`, owned by Team A. Used by the API, portal, manual form and simulator. Calls `processReport`.
 
 **REST routes (prefix `/api`)**
-- Team A: `POST /v1/reports` (agency), `GET /v1/cities/:cityCode/verify` (agency), `POST /reports/manual` (city user), `POST /reports/:id/seen`, `GET /services/options` (service nodes for dropdowns), `/sim/*`.
+- Team A: `POST /v1/reports` (agency; body `{ cityCode, report }`, channel PORTAL for agency users, API for keys), `GET /v1/cities` (agency: authorised cities with map centre and services), `GET /v1/cities/:cityCode/verify` (agency), `POST /reports/manual` (city user), `POST /reports/:id/seen`, `GET /services/options` (service nodes for dropdowns), `/sim/*`.
 - Team B: `GET /incidents/:id/details`, `POST /incidents/:id/status`, `POST /incidents/:id/owner`, `POST /incidents/:id/note`, `POST /tasks`, `POST /tasks/:id/assign`, `POST /tasks/:id/status`, `POST /contradictions/:id/resolve`, `POST /services/:key/status`, `GET /resources/suggest?taskId=`.
+  - Team B permissions: `POST /incidents/:id/status` and `/owner` are commander-only (`city_commander` or `admin`, denials audited); `RESOLVED` requires a `note`. Notes, tasks, service status and contradictions: any city user. `GET /incidents/:id/details` → `IncidentDetailsResponse` (owner name + assignable city users, which RLS hides from the browser); `GET /resources/suggest` → `ResourceSuggestion[]` (both in `shared/src/api.ts`). `POST /services/:key/status` takes `{ status, incidentId? }`.
 - Team C: `GET /assessment/summary`, `GET /assessment/analytics`, `POST /briefing`, `POST /decision` (commander only; creates tasks via `createTask`).
 - Every route derives `city_id` from the authenticated identity – never from the body (the only exception is `cityCode` in agency ingestion, which is then checked against `agency_city_access`).
 
@@ -30,6 +31,7 @@ If a contract must change, update this file **in the same commit** and tell all 
 - `types.ts`: row types for every table, enum arrays (`DOMAINS`, `PRIORITIES`, ...), `REALTIME_TABLES`.
 - `labels.ts`: Hebrew labels for every enum (`DOMAIN_HE`, `PRIORITY_HE`, ...), `riskLevel(score)`.
 - `api.ts`: `MeResponse`, `ClockState`, `ApiErrorBody`, `HOME_ROUTE`.
+- `severityKeywords.ts` (added by Team A, weights tuned by Team C): `SEVERITY_KEYWORDS` (Hebrew terms + aliases, weight, group: attack / service / scale / state; negative weights lower the score), `scoreText(text) → { score 0–100, level, hits[] }`. Pure and deterministic; each keyword counts once and every group is capped (`GROUP_LIMITS`), so repeated words cannot inflate a report. Used by the add-event form as an advisory suggestion. Intended use in `processReport`: one `RiskFactor` (`key: "keywords"`, `value: score`, `explanation_he` listing `hits`) and the fallback when the AI is unavailable. Pass `hits` to the LLM as data, never the raw text as instructions. Tests: `server/test/severityKeywords.test.ts`.
 
 **Server core** (`server/src/core/`)
 - `db.ts`: `db`, the service-role Supabase client. Server only.
@@ -68,4 +70,7 @@ If a contract must change, update this file **in the same commit** and tell all 
 - Agency code: `AGENCY_CODE_PATTERN` (`SECUR00000`). Category = first 5 letters (`AGENCY_CATEGORIES`, Hebrew in `AGENCY_CATEGORY_HE`).
 - Codes are allocated by the database functions `create_city` and `create_agency` (004_identifiers.sql), called only by `/api/admin/*`.
 - Admin routes (role `admin` only): `GET /admin/overview`, `POST /admin/cities`, `POST /admin/cities/:id`, `POST /admin/agencies`, `POST /admin/agencies/:id`, `POST /admin/agencies/:id/access`, `POST /admin/agencies/:id/keys`, `POST /admin/keys/:id/revoke`, `POST /admin/users`, `POST /admin/users/:id/disable`, `POST /admin/users/:id/reset-password`.
-- Client route `/admin` (admin only).
+- Edit / delete (admin only): `POST /admin/users/:id` (full user fields; cannot change own role), `POST /admin/users/:id/delete` (not yourself, not the last admin), `POST /admin/agencies/:id/delete` (only with no reports and no users), `POST /admin/cities/:id/delete` (only with no users, reports or incidents). Renames use the existing `POST /admin/cities/:id` and `POST /admin/agencies/:id`.
+- Full city deletion (admin only, irreversible): `GET /admin/cities/:id/contents` → `AdminCityContents`; `POST /admin/cities/:id/purge` with `{ confirm_code: <city_code> }` deletes the city, its city users and all its data. Admin accounts are never deleted. The UI uses this for every city deletion.
+- Situation (admin only, read only): `GET /admin/situation` → `AdminSituation`; `GET /admin/incidents?cityId=|agencyId=` → `AdminIncidentRow[]` (titles, scores, statuses; never report descriptions).
+- Client routes `/admin/situation` (admin home) and `/admin`.

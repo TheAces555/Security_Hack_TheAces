@@ -29,7 +29,7 @@ export const HOME_ROUTE: Record<Role, string> = {
   city_commander: "/status",
   city_operator: "/status",
   agency_user: "/agency",
-  admin: "/admin",
+  admin: "/admin/situation",
 };
 
 // ---------------------------------------------------------------------------
@@ -100,4 +100,138 @@ export interface CreatedUserResponse {
 export interface IssuedKeyResponse {
   key: AdminApiKey;
   plaintext: string;
+}
+
+// ---------------------------------------------------------------------------
+// Agency reporting (Team A routes)
+// ---------------------------------------------------------------------------
+
+/** GET /api/v1/cities: a city the calling agency may report to. */
+export interface AgencyCityOption {
+  cityCode: string;
+  nameHe: string;
+  center: { lat: number; lng: number; zoom: number };
+  services: { key: string; nameHe: string; type: import("./types.ts").ServiceNodeType }[];
+}
+
+/** POST /api/v1/reports body. `report` is validated by the server (ingestPayloadSchema). */
+export interface AgencyReportSubmission {
+  cityCode: string;
+  report: {
+    occurredAt: string;
+    domain: import("./types.ts").Domain;
+    titleHe: string;
+    descriptionHe?: string;
+    lat?: number;
+    lng?: number;
+    areaName?: string;
+    affectedAssetKeys?: string[];
+    reportedSeverity: 1 | 2 | 3 | 4 | 5;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Incident handling (/api/incidents/*, /api/resources/suggest), Team B
+// ---------------------------------------------------------------------------
+
+/** GET /api/incidents/:id/details: what the browser cannot read under RLS (other users' names). */
+export interface IncidentDetailsResponse {
+  owner: { userId: string; fullName: string } | null;
+  /** City users who may own an incident. */
+  cityUsers: { userId: string; fullName: string; role: "city_commander" | "city_operator" }[];
+}
+
+/** GET /api/resources/suggest?taskId=: available resources, best fit first. */
+export interface ResourceSuggestion {
+  resourceId: string;
+  nameHe: string;
+  type: import("./types.ts").ResourceType;
+  /** Higher is better: fits the incident domain (+2), not busy on another open task (+1). */
+  score: number;
+  reasonHe: string;
+}
+
+// ---------------------------------------------------------------------------
+// Admin: system-wide situation (read only)
+// ---------------------------------------------------------------------------
+
+/** Window for the "busy right now" highlight on the admin map. */
+export const RECENT_WINDOW_HOURS = 3;
+
+/** How an incident is shown to the admin. OPEN → untreated; IN_TREATMENT/CONTAINED → in progress. */
+export const HANDLING_STATES = ["untreated", "in_progress", "handled"] as const;
+export type HandlingState = (typeof HANDLING_STATES)[number];
+
+export type RiskCounts = Record<import("./labels.ts").RiskLevel, number>;
+export type HandlingCounts = Record<HandlingState, number>;
+
+export interface SituationCity {
+  id: string;
+  city_code: string;
+  name_he: string;
+  center_lat: number;
+  center_lng: number;
+  /** Open (not resolved) incidents by risk level. */
+  open_by_level: RiskCounts;
+  /** All incidents by handling state. */
+  handling: HandlingCounts;
+  /** Highest risk score among open incidents; null when none are open. */
+  worst_open_score: number | null;
+  /** Incidents opened in the last RECENT_WINDOW_HOURS (any status). */
+  recent_count: number;
+  /** Highlighted on the map: has recent incidents, and is the busiest or above the average city. */
+  hotspot: boolean;
+}
+
+export interface SituationAgency {
+  id: string;
+  agency_code: string;
+  name_he: string;
+  category: import("./types.ts").AgencyCategory;
+  active: boolean;
+  city_count: number;
+  user_count: number;
+  report_count: number;
+  last_report_at: string | null;
+  /** Distinct incidents that have at least one report from this agency. */
+  handling: HandlingCounts;
+}
+
+/** GET /api/admin/situation */
+export interface AdminSituation {
+  generated_at: string;
+  totals: {
+    cities: number;
+    active_agencies: number;
+    open_incidents: number;
+    critical_open: number;
+    untreated: number;
+  };
+  /** Most severe first. */
+  cities: SituationCity[];
+  agencies: SituationAgency[];
+}
+
+/** GET /api/admin/incidents?cityId=&agencyId= (no report descriptions: titles only). */
+export interface AdminIncidentRow {
+  id: string;
+  city_id: string;
+  city_name_he: string;
+  title_he: string;
+  risk_score: number;
+  status: import("./types.ts").IncidentStatus;
+  created_at: string;
+}
+
+/** GET /api/admin/cities/:id/contents: what a full city deletion would remove. */
+export interface AdminCityContents {
+  city_code: string;
+  name_he: string;
+  /** Accounts that will be deleted (city commanders and operators). */
+  users: { full_name: string; email: string | null }[];
+  reports: number;
+  incidents: number;
+  tasks: number;
+  services: number;
+  resources: number;
 }

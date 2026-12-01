@@ -110,3 +110,18 @@ export const RISK_LEVEL_HE: Record<RiskLevel, string> = {
   medium: "בינוני",
   low: "נמוך",
 };
+
+/** Reported severity 1–5, as the reporting agency sees it. */
+export const REPORTED_SEVERITY_HE: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: "מינורי",
+  2: "נמוך",
+  3: "בינוני",
+  4: "גבוה",
+  5: "קריטי",
+};
+
+export const HANDLING_STATE_HE: Record<import("./api.ts").HandlingState, string> = {
+  untreated: "לא טופל",
+  in_progress: "בטיפול",
+  handled: "טופל",
+};

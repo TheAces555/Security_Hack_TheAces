@@ -43,6 +43,9 @@
   --color-risk-high: #a3402a;
   --color-risk-critical: #76271b;
 
+  /* Alert red: only for "needs attention now" highlights (admin map hotspots) */
+  --color-alert: #b3261e;
+
   /* Service status (always with a shape and a label) */
   --color-status-ok: #5e8457;
   --color-status-degraded: #b8861b;
@@ -86,6 +89,18 @@ body {
 
 ::selection {
   background: var(--color-sky);
+}
+
+/* Admin map: hotspot ring breathes gently to draw the eye; still when motion is reduced */
+@keyframes hotspot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.hotspot-pulse {
+  animation: hotspot-pulse 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hotspot-pulse { animation: none; }
 }
 
 /* Leaflet stays LTR inside the RTL app */
