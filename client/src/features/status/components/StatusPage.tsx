@@ -125,8 +125,9 @@ function StatusScreen() {
               <h2 id="map-title" className="px-5 py-3 text-sm font-medium text-ink">
                 מפת העיר
               </h2>
-              {/* Leaflet stays LTR inside the RTL page. */}
-              <div dir="ltr" className="h-[28rem] border-t border-line">
+              {/* Leaflet stays LTR inside the RTL page. `isolate` keeps Leaflet's z-indexes (400–1000)
+                  inside this box, so the add-event modal (z-50) stays above the map. */}
+              <div dir="ltr" className="relative isolate z-0 h-[28rem] border-t border-line">
                 <StatusMap city={data.city} nodes={serviceNodes} incidents={openIncidents} />
               </div>
             </section>
