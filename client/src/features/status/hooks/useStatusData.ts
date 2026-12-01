@@ -5,6 +5,7 @@ import { api } from '../../../lib/api';
 import { REPORTED_SEVERITY, STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReport } from '../data/live';
 import { computeSummary } from '../utils/summary';
 import type { EventStatus, NewEventInput } from '../types';
+import { parseLocalDateTime } from '../utils/validation';
 
 export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
 
@@ -44,8 +45,10 @@ export function useStatusData() {
 
   /** A manual event is a manual report; the analysis pipeline opens (or joins) the incident. */
   const createEvent = useCallback(async (v: NewEventValues) => {
+    const occurredAt = parseLocalDateTime(v.occurredAt);
+    if (!occurredAt) throw new Error('מועד התקיפה לא תקין');
     return api.post<{ reportId: string }>('/reports/manual', {
-      occurredAt: new Date().toISOString(),
+      occurredAt: occurredAt.toISOString(),
       domain: 'CYBER',
       titleHe: v.title.trim(),
       descriptionHe: v.description?.trim() || undefined,

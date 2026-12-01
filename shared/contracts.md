@@ -30,6 +30,7 @@ If a contract must change, update this file **in the same commit** and tell all 
 - `types.ts`: row types for every table, enum arrays (`DOMAINS`, `PRIORITIES`, ...), `REALTIME_TABLES`.
 - `labels.ts`: Hebrew labels for every enum (`DOMAIN_HE`, `PRIORITY_HE`, ...), `riskLevel(score)`.
 - `api.ts`: `MeResponse`, `ClockState`, `ApiErrorBody`, `HOME_ROUTE`.
+- `severityKeywords.ts` (added by Team A, weights tuned by Team C): `SEVERITY_KEYWORDS` (Hebrew terms + aliases, weight, group: attack / service / scale / state; negative weights lower the score), `scoreText(text) → { score 0–100, level, hits[] }`. Pure and deterministic; each keyword counts once and every group is capped (`GROUP_LIMITS`), so repeated words cannot inflate a report. Used by the add-event form as an advisory suggestion. Intended use in `processReport`: one `RiskFactor` (`key: "keywords"`, `value: score`, `explanation_he` listing `hits`) and the fallback when the AI is unavailable. Pass `hits` to the LLM as data, never the raw text as instructions. Tests: `server/test/severityKeywords.test.ts`.
 
 **Server core** (`server/src/core/`)
 - `db.ts`: `db`, the service-role Supabase client. Server only.
