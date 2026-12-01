@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -44,7 +45,11 @@ export function createApp() {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// pathToFileURL handles Windows drive letters, backslashes and non-ASCII folders (e.g. "מסמכים");
+// a hand-built `file://${argv[1]}` never matches there, so the server silently never listened.
+const isEntryPoint = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isEntryPoint) {
   try {
     const { PORT } = env();
     createApp().listen(PORT, () => console.log(`[server] listening on http://localhost:${PORT}`));
