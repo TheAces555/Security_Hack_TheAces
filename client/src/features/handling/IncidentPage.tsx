@@ -2,11 +2,11 @@ import { useParams } from "react-router";
 import { useCityStore } from "../../app/store.ts";
 import { EmptyState } from "../../app/ui.tsx";
 import { IncidentHandling } from "./IncidentHandling.tsx";
-import { ServicesOverview } from "./ServicesOverview.tsx";
+import { IncidentsTable } from "./IncidentsTable.tsx";
 
 /**
  * "טיפול באירוע" (Team B).
- *   /incident      → window 1: affected services and how many open incidents each has.
+ *   /incident      → window 1: all incidents in a compact, sortable table.
  *   /incident/:id  → window 2: handling one incident.
  */
 export function IncidentPage() {
@@ -14,7 +14,7 @@ export function IncidentPage() {
   const incidents = useCityStore((s) => s.incidents);
   const status = useCityStore((s) => s.status);
 
-  if (!id) return <ServicesOverview />;
+  if (!id) return <IncidentsTable />;
 
   // Only this city's incidents are in the store (RLS), so another city's id is simply "not found".
   const incident = incidents.find((i) => i.id === id);
