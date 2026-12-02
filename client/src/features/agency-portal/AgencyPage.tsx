@@ -4,7 +4,8 @@
  * The server re-checks everything: the city list here is only a convenience.
  */
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Mic, Square } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { DOMAINS, DOMAIN_HE, REPORTED_SEVERITY_HE, type AgencyCityOption, type AgencyReportSubmission, type Domain, type Report } from "@ccc/shared";
 import { useAuth } from "../../app/auth.ts";
 import { toast } from "../../app/toast.tsx";
@@ -12,10 +13,21 @@ import { Button, EmptyState, Panel } from "../../app/ui.tsx";
 import { api } from "../../lib/api.ts";
 import { Num, formatDateTime } from "../../lib/format.tsx";
 import { supabase } from "../../lib/supabase.ts";
-import { LocationPicker } from "./LocationPicker.tsx";
+import { LocationPicker, type MapMarker } from "./LocationPicker.tsx";
 
 const SEVERITIES = [1, 2, 3, 4, 5] as const;
 type Severity = (typeof SEVERITIES)[number];
+type ReportRow = Report & { cities: { name_he: string } | null };
+
+/** Severity ramp reuses the app's one-hue risk colours (light → dark); always paired with the Hebrew label. */
+const SEVERITY_HEX: Record<Severity, string> = { 1: "#d48f72", 2: "#d48f72", 3: "#c4643f", 4: "#a3402a", 5: "#76271b" };
+const SEVERITY_TEXT_CLS: Record<Severity, string> = {
+  1: "text-risk-low",
+  2: "text-risk-low",
+  3: "text-risk-medium",
+  4: "text-risk-high",
+  5: "text-risk-critical",
+};
 
 /** Local time for <input type="datetime-local">, e.g. 2026-12-01T12:30 */
 function localNow(): string {
@@ -38,80 +50,237 @@ function Field({ label, optional, children }: { label: string; optional?: boolea
   );
 }
 
+function StatTile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-1 flex-col gap-0.5 rounded-lg border border-line bg-surface px-4 py-3">
+      <Num className="text-2xl font-semibold leading-none text-ink">{value}</Num>
+      <span className="text-xs text-ink-3">{label}</span>
+    </div>
+  );
+}
+
 export function AgencyPage() {
   const me = useAuth((s) => s.me);
   const [cities, setCities] = useState<AgencyCityOption[] | null>(null);
-  const [reports, setReports] = useState<(Report & { cities: { name_he: string } | null })[] | null>(null);
+  const [reports, setReports] = useState<ReportRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [cityCode, setCityCode] = useState("");
+  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   const loadReports = useCallback(async () => {
     // RLS returns only this agency's own reports.
     const { data, error } = await supabase.from("reports").select("*, cities(name_he)").order("created_at", { ascending: false }).limit(50);
     if (error) setLoadError(error.message);
-    else setReports((data as typeof reports) ?? []);
+    else setReports((data as ReportRow[]) ?? []);
   }, []);
 
   useEffect(() => {
     api
       .get<AgencyCityOption[]>("/v1/cities")
-      .then(setCities)
+      .then((list) => {
+        setCities(list);
+        if (list.length === 1) setCityCode(list[0]!.cityCode);
+      })
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "טעינת הערים נכשלה"));
     void loadReports();
   }, [loadReports]);
 
+  const city = useMemo(() => cities?.find((c) => c.cityCode === cityCode) ?? null, [cities, cityCode]);
+  const mapCity = city ?? cities?.[0] ?? null;
+
+  const stats = useMemo(() => {
+    const total = reports?.length ?? 0;
+    const matched = reports?.filter((r) => r.incident_id).length ?? 0;
+    return { total, pending: total - matched, matched };
+  }, [reports]);
+
+  const mapMarkers = useMemo<MapMarker[]>(() => {
+    if (!mapCity || !reports) return [];
+    return reports
+      .filter((r) => r.lat != null && r.lng != null && r.cities?.name_he === mapCity.nameHe)
+      .map((r) => ({ id: r.id, lat: r.lat!, lng: r.lng!, title: `${r.title_he} — חומרה ${REPORTED_SEVERITY_HE[r.reported_severity]}`, colorHex: SEVERITY_HEX[r.reported_severity] }));
+  }, [reports, mapCity]);
+
+  function handleCityChange(code: string) {
+    setCityCode(code);
+    setLocation(null);
+  }
+
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-5 p-6">
-      <div>
-        <h1 className="text-xl font-semibold">דיווח על אירוע</h1>
-        <p className="mt-0.5 text-sm text-ink-2">
-          {me?.agency?.name_he} <Num className="font-mono text-xs text-ink-3">{me?.agency?.agency_code}</Num>
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">דיווח על אירוע</h1>
+          <p className="mt-0.5 text-sm text-ink-2">
+            {me?.agency?.name_he} <Num className="font-mono text-xs text-ink-3">{me?.agency?.agency_code}</Num>
+          </p>
+        </div>
+        <div className="flex gap-3">
+          <StatTile label="סה״כ דיווחים" value={stats.total} />
+          <StatTile label="ממתינים לשיוך" value={stats.pending} />
+          <StatTile label="שויכו לאירוע" value={stats.matched} />
+        </div>
       </div>
       {loadError && <p role="alert" className="text-sm text-status-down">{loadError}</p>}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Panel title="דיווח חדש">
           {cities === null ? (
             <EmptyState>טוען…</EmptyState>
           ) : cities.length === 0 ? (
             <EmptyState>הגוף עדיין לא מורשה לדווח לאף עיר. פנו למנהל המערכת.</EmptyState>
           ) : (
-            <ReportForm cities={cities} onSent={loadReports} />
+            <ReportForm cities={cities} cityCode={cityCode} onCityCodeChange={handleCityChange} location={location} onLocationChange={setLocation} onSent={loadReports} />
           )}
         </Panel>
 
-        <Panel title="הדיווחים שלכם">
-          {reports === null ? (
-            <EmptyState>טוען…</EmptyState>
-          ) : reports.length === 0 ? (
-            <EmptyState>עדיין לא נשלחו דיווחים</EmptyState>
-          ) : (
-            <ul>
-              {reports.map((r) => (
-                <li key={r.id} className="border-b border-line px-4 py-3 last:border-b-0">
-                  <p className="font-medium">{r.title_he}</p>
-                  <p className="mt-0.5 text-xs text-ink-3">
-                    {r.cities?.name_he}, {DOMAIN_HE[r.domain]}, חומרה {REPORTED_SEVERITY_HE[r.reported_severity]}, <Num>{formatDateTime(r.created_at)}</Num>
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-3">{r.incident_id ? "התקבל ושויך לאירוע" : "התקבל"}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+        <div className="flex min-h-0 flex-col gap-5">
+          <Panel title="מפת דיווחים" className="h-72 shrink-0" bodyClassName="overflow-hidden rounded-b-lg">
+            {mapCity ? (
+              <LocationPicker key={mapCity.cityCode} center={mapCity.center} value={location} onChange={setLocation} markers={mapMarkers} />
+            ) : (
+              <EmptyState>אין עדיין עיר זמינה להצגה במפה</EmptyState>
+            )}
+          </Panel>
+
+          <Panel title="הדיווחים שלכם" className="min-h-0 flex-1" bodyClassName="overflow-y-auto">
+            {reports === null ? (
+              <EmptyState>טוען…</EmptyState>
+            ) : reports.length === 0 ? (
+              <EmptyState>עדיין לא נשלחו דיווחים</EmptyState>
+            ) : (
+              <ul>
+                {reports.map((r) => (
+                  <li key={r.id} className="flex items-start justify-between gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{r.title_he}</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
+                        <span>{r.cities?.name_he}</span>
+                        <span>·</span>
+                        <span>{DOMAIN_HE[r.domain]}</span>
+                        <span>·</span>
+                        <span className={clsx("font-medium", SEVERITY_TEXT_CLS[r.reported_severity])}>{REPORTED_SEVERITY_HE[r.reported_severity]}</span>
+                        <span>·</span>
+                        <Num>{formatDateTime(r.created_at)}</Num>
+                      </p>
+                    </div>
+                    <span
+                      className={clsx(
+                        "shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+                        r.incident_id ? "bg-green-wash text-green-ink" : "bg-sunken text-ink-3",
+                      )}
+                    >
+                      {r.incident_id ? "שויך לאירוע" : "ממתין"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
       </div>
     </div>
   );
 }
 
-function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: () => Promise<void> }) {
-  const [cityCode, setCityCode] = useState(cities.length === 1 ? cities[0]!.cityCode : "");
+// Minimal ambient shape for the Web Speech API (not in the default DOM lib); dictation is best-effort only.
+interface DictationResultEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+interface DictationRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: DictationResultEvent) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+type DictationCtor = new () => DictationRecognition;
+
+function getDictationCtor(): DictationCtor | null {
+  const w = window as unknown as { SpeechRecognition?: DictationCtor; webkitSpeechRecognition?: DictationCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+/** Textarea with an optional mic button that dictates Hebrew speech into it (Web Speech API; hidden where unsupported). */
+function DictationTextarea({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange">) {
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<DictationRecognition | null>(null);
+  const supportsDictation = useMemo(() => getDictationCtor() !== null, []);
+
+  function toggle() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const Ctor = getDictationCtor();
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = "he-IL";
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const text = Array.from(e.results)
+        .map((r) => r[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      if (text) onChange(value ? `${value} ${text}` : text);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recognitionRef.current = rec;
+    rec.start();
+    setListening(true);
+  }
+
+  return (
+    <div className="relative">
+      <textarea
+        {...rest}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 pe-10 text-ink focus:border-green-ink focus:outline-none"
+      />
+      {supportsDictation && (
+        <button
+          type="button"
+          onClick={toggle}
+          title={listening ? "עצירת הקלטה" : "תמלול קולי"}
+          aria-pressed={listening}
+          className={clsx(
+            "absolute left-2 top-2 inline-grid size-7 place-items-center rounded-full transition-colors",
+            listening ? "bg-status-down text-paper" : "bg-sunken text-ink-2 hover:bg-line-strong",
+          )}
+        >
+          {listening ? <Square className="size-3.5" /> : <Mic className="size-4" />}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ReportForm({
+  cities,
+  cityCode,
+  onCityCodeChange,
+  location,
+  onLocationChange,
+  onSent,
+}: {
+  cities: AgencyCityOption[];
+  cityCode: string;
+  onCityCodeChange: (code: string) => void;
+  location: { lat: number; lng: number } | null;
+  onLocationChange: (p: { lat: number; lng: number } | null) => void;
+  onSent: () => Promise<void>;
+}) {
   const [domain, setDomain] = useState<Domain | "">("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [severity, setSeverity] = useState<Severity | null>(null);
   const [occurredAt, setOccurredAt] = useState(localNow);
-  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [areaName, setAreaName] = useState("");
   const [assets, setAssets] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -125,7 +294,7 @@ function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: ()
     setDescription("");
     setSeverity(null);
     setOccurredAt(localNow());
-    setLocation(null);
+    onLocationChange(null);
     setAreaName("");
     setAssets([]);
   }
@@ -175,8 +344,7 @@ function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: ()
             required
             value={cityCode}
             onChange={(e) => {
-              setCityCode(e.target.value);
-              setLocation(null);
+              onCityCodeChange(e.target.value);
               setAssets([]);
             }}
             className={inputCls}
@@ -206,14 +374,7 @@ function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: ()
       </Field>
 
       <Field label="תיאור" optional>
-        <textarea
-          maxLength={4000}
-          rows={4}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="מה ראיתם, מה מושפע, מה כבר נעשה"
-          className="rounded-md border border-line-strong bg-surface px-3 py-2 text-ink focus:border-green-ink focus:outline-none"
-        />
+        <DictationTextarea value={description} onChange={setDescription} maxLength={4000} rows={4} placeholder="מה ראיתם, מה מושפע, מה כבר נעשה (אפשר גם להכתיב בקול)" />
       </Field>
 
       <fieldset className="flex flex-col gap-1.5 text-sm">
@@ -244,19 +405,16 @@ function ReportForm({ cities, onSent }: { cities: AgencyCityOption[]; onSent: ()
       {city && (
         <>
           <Field label="מיקום" optional>
-            <div className="h-56 overflow-hidden rounded-md border border-line-strong">
-              <LocationPicker key={city.cityCode} center={city.center} value={location} onChange={setLocation} />
-            </div>
             <span className="text-xs text-ink-3">
               {location ? (
                 <>
                   נבחר מיקום: <Num>{location.lat.toFixed(4)}, {location.lng.toFixed(4)}</Num>{" "}
-                  <button type="button" className="underline" onClick={() => setLocation(null)}>
+                  <button type="button" className="underline" onClick={() => onLocationChange(null)}>
                     ניקוי
                   </button>
                 </>
               ) : (
-                "לחיצה על המפה מסמנת את מיקום האירוע"
+                "לחיצה על המפה (מימין) מסמנת את מיקום האירוע"
               )}
             </span>
           </Field>
