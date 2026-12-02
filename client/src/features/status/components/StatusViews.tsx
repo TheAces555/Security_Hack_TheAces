@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CARD } from '../constants';
 import type { CrisisEvent, StatusOverview } from '../types';
+import { RepeatingReports } from '../../../app/RepeatingReports';
 import { formatDuration, type SummaryCounts } from '../utils/summary';
 import { EventListItem, sortByAttention } from './EventListItem';
 
@@ -158,6 +159,7 @@ export function OverviewView({
   return (
     <div className="flex flex-col gap-4">
       <ResponseTime rt={overview.responseTime} />
+      <RepeatingReports className={clsx(CARD, 'shadow-card')} iconClassName="bg-paper text-forest" mutedClassName="text-muted" />
       <Kpis counts={counts} />
       {/* AI insights banner hidden for now; restore with <AiInsights insights={overview.aiInsights} now={now} /> from './AiInsights'. */}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
