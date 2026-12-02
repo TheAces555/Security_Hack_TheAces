@@ -7,6 +7,7 @@ import {
   scoreText,
 } from '@ccc/shared';
 import { ATTACK_TYPES, REPORTED_SEVERITY_TONE, SEVERITY_META } from '../constants';
+import { DictationTextarea } from '../../agency-portal/DictationTextarea';
 import { LocationPicker } from '../../agency-portal/LocationPicker';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { NewEventInput } from '../types';
@@ -48,8 +49,9 @@ const EMPTY: EventFormValues = {
   pin: null,
 };
 
+/** 16px text on phones: iOS Safari zooms into any field under 16px on focus and leaves the page zoomed. */
 const inputCls =
-  'w-full rounded-xl border bg-white px-3 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-sky/60 aria-[invalid=true]:border-ember aria-[invalid=true]:bg-ember-soft/40';
+  'w-full min-w-0 rounded-xl border bg-white px-3 text-base sm:text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-sky/60 aria-[invalid=true]:border-ember aria-[invalid=true]:bg-ember-soft/40';
 
 const severityOptions = [...REPORTED_SEVERITIES].reverse();
 const suggestedSeverity = { critical: 5, high: 4, medium: 3, low: 2 } as const;
@@ -383,13 +385,14 @@ export function AddEventModal({ serviceOptions, cityCenter, onClose, onSubmit, c
             </Field>
 
             <Field id={fid('description')} label="תיאור">
-              <textarea
+              {/* Mic button dictates Hebrew speech into the field (where the browser supports it). */}
+              <DictationTextarea
                 id={fid('description')}
                 value={values.description ?? ''}
-                onChange={(e) => set('description', e.target.value)}
+                onChange={(v) => set('description', v)}
                 rows={3}
                 maxLength={4000}
-                placeholder="מידע נוסף, אם יש"
+                placeholder="מידע נוסף, אם יש (אפשר גם להכתיב בקול)"
                 className={`${inputCls} resize-y border-line py-2.5`}
               />
             </Field>

@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { SEVERITY_META, STATUS_META } from '../constants';
 import type { CrisisEvent } from '../types';
+import { ContradictionBadge } from './ContradictionBadge';
 import { RelativeTime } from './RelativeTime';
 import { SeverityTag } from './SeverityTag';
 
@@ -23,6 +24,7 @@ export function EventListItem({ event: e, now, onOpen }: { event: CrisisEvent; n
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-sm font-medium text-ink">{e.title}</span>
+          {e.hasOpenContradiction && <ContradictionBadge />}
           {e.hasUnseen && <span className="shrink-0 rounded-full bg-sky-soft px-1.5 text-[11px] font-medium text-sky-ink">חדש</span>}
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">

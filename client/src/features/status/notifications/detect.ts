@@ -8,9 +8,10 @@
  *   - an external report not linked to any incident yet
  *   - an incident's status changed by someone else
  *   - an incident's risk rising into "high" or "critical"
+ *   - a new unresolved contradiction between two reports of the same incident
  * Not shown: the first snapshot, reconnect snapshots, and the user's own changes (they get their own toast).
  */
-import { INCIDENT_STATUS_HE, riskLevel, type Incident, type Report } from "@ccc/shared";
+import { INCIDENT_STATUS_HE, riskLevel, type Contradiction, type Incident, type Report } from "@ccc/shared";
 import { newIncidentHeading } from "./critical.ts";
 
 export type BannerTone = "critical" | "warning" | "info" | "good";
@@ -48,11 +49,28 @@ export interface Changes {
 }
 
 export function collectChanges(
-  prev: { incidents: Incident[]; reports: Report[] },
-  next: { incidents: Incident[]; reports: Report[] },
+  prev: { incidents: Incident[]; reports: Report[]; contradictions: Contradiction[] },
+  next: { incidents: Incident[]; reports: Report[]; contradictions: Contradiction[] },
   isOwnChange: (incidentId: string) => boolean,
 ): Changes {
   const out: Changes = { newIncidentIds: [], newExternalReportIds: [], immediate: [] };
+
+  if (next.contradictions !== prev.contradictions) {
+    const before = new Set(prev.contradictions.map((c) => c.id));
+    const incidentById = new Map(next.incidents.map((i) => [i.id, i]));
+    for (const c of next.contradictions) {
+      if (c.resolved || before.has(c.id)) continue;
+      const incident = incidentById.get(c.incident_id);
+      out.immediate.push({
+        id: `contradiction:${c.id}`,
+        tone: "warning",
+        heading: "זוהתה סתירה בדיווחים",
+        title: incident?.title_he ?? "אירוע",
+        detail: c.description_he,
+        incidentId: c.incident_id,
+      });
+    }
+  }
 
   if (next.incidents !== prev.incidents) {
     const before = new Map(prev.incidents.map((i) => [i.id, i]));

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import type { Report } from '@ccc/shared';
 import { useCityStore } from '../../../app/store';
 import { api } from '../../../lib/api';
-import { STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReportPayload } from '../data/live';
+import { incidentsWithOpenContradiction, STATUS_TO_DB, teamsByIncident, toEvent, toOverview, toReportPayload } from '../data/live';
 import { averageResponseTime, computeSummary, startOfDay } from '../utils/summary';
 import { useNow } from './useNow';
 import type { EventStatus, NewEventInput } from '../types';
@@ -16,7 +16,7 @@ export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
  * from the JWT; the result comes back over Realtime, so there is no local optimistic state.
  */
 export function useStatusData() {
-  const { city, status, error, incidents, reports, serviceNodes, resources, tasks, briefings } = useCityStore();
+  const { city, status, error, incidents, reports, serviceNodes, resources, tasks, briefings, contradictions } = useCityStore();
 
   // Changes only at midnight, so "today" counters reset without re-deriving every minute.
   const dayStart = startOfDay(new Date(useNow(60_000)));
@@ -33,12 +33,13 @@ export function useStatusData() {
     }
     const nodeName = new Map(serviceNodes.map((n) => [n.key, n.name_he]));
     const teams = teamsByIncident(tasks, resources);
+    const contradicted = incidentsWithOpenContradiction(contradictions);
     const events = incidents
-      .map((i) => toEvent(i, city, byIncident, nodeName, teams))
+      .map((i) => toEvent(i, city, byIncident, nodeName, teams, contradicted))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const overview = toOverview(city, incidents, serviceNodes, briefings, averageResponseTime(events, today));
     return { events, overview, summary: computeSummary(events, today) };
-  }, [city, incidents, reports, serviceNodes, resources, tasks, briefings, today]);
+  }, [city, incidents, reports, serviceNodes, resources, tasks, briefings, contradictions, today]);
 
   const updateEventStatus = useCallback(async (id: string, next: EventStatus, note?: string) => {
     expectOwnChange(id);

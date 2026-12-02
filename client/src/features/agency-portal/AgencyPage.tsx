@@ -1,7 +1,8 @@
 /**
  * Agency portal (/agency). OWNER: Team A.
  * A compact view of what this agency reported in the last day, across all cities.
- * Reporting opens from the floating button and uses the same form as the city screen.
+ * Reporting opens from the floating button and uses the same form as the city screen (with voice dictation).
+ * The side column maps the agency's located reports.
  * The server re-checks everything: the city list here is only a convenience.
  */
 import clsx from "clsx";
@@ -18,6 +19,7 @@ import { toReportPayload } from "../status/data/live.ts";
 import "../status/status.css";
 import { formatDuration } from "../status/utils/summary.ts";
 import { HourlyChart } from "./HourlyChart.tsx";
+import { ReportsMap } from "./ReportsMap.tsx";
 import { byCity, perHour, sortItems, summarize, type CityRow } from "./stats.ts";
 
 const POLL_MS = 10_000;
@@ -179,6 +181,10 @@ export function AgencyPage() {
             </Panel>
 
             <div className="flex min-w-0 flex-col gap-3">
+              {/* The map follows the city filter; with no filter it shows the first authorised city. */}
+              <Panel title="מפת דיווחים" bodyClassName="overflow-hidden rounded-b-lg">
+                <ReportsMap city={cities?.find((c) => c.cityCode === activeCity) ?? cities?.[0] ?? null} reloadKey={board.generated_at} />
+              </Panel>
               <Panel title="לפי עיר">
                 <CityTable rows={cityRows} selected={activeCity} onSelect={(code) => setCityFilter(code === activeCity ? "" : code)} />
               </Panel>
