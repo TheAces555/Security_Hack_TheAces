@@ -294,3 +294,61 @@
 .st-map .leaflet-control-attribution a {
   color: inherit;
 }
+
+/* ---------- PDF reports (components/PrintReport.tsx) ----------
+   The report lives in a <div class="print-root"> on <body>: hidden on screen; when printing, it is the only
+   thing shown. The browser's print window then saves it as a PDF. */
+@page { size: A4; margin: 14mm 12mm; }
+
+@media screen {
+  .print-root { display: none; }
+}
+
+@media print {
+  body > *:not(.print-root) { display: none !important; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .print-root {
+    display: block;
+    font-family: var(--font-sans);
+    color: #1f2a24;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-root bdi { unicode-bidi: isolate; }
+
+  .pr-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; border-bottom: 2px solid #26332d; padding-bottom: 4mm; margin-bottom: 5mm; }
+  .pr-header h1 { font-size: 20pt; font-weight: 700; margin: 0; }
+  .pr-city { margin: 1mm 0 0; color: #55615a; }
+  .pr-meta { margin: 0; font-size: 9pt; color: #55615a; text-align: start; }
+  .pr-meta div { display: flex; gap: 2mm; }
+  .pr-meta dt { font-weight: 600; color: #1f2a24; }
+  .pr-meta dd { margin: 0; }
+
+  .pr-rule { margin: 0 0 4mm; font-size: 9pt; color: #55615a; }
+  .pr-summary { display: flex; flex-wrap: wrap; gap: 2.5mm; margin-bottom: 6mm; break-inside: avoid; }
+  .pr-stat { display: flex; flex-direction: column; min-width: 24mm; padding: 2mm 3mm; border: 1px solid #d9ddd7; border-radius: 2mm; background: #f6f5f0; }
+  .pr-stat-value { font-size: 14pt; font-weight: 700; }
+  .pr-stat-label { font-size: 8.5pt; color: #55615a; }
+
+  .pr-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+  .pr-table thead { display: table-header-group; }
+  .pr-table th { text-align: start; font-weight: 600; background: #eceee9; padding: 1.6mm 2mm; border-bottom: 1px solid #b9c0b8; }
+  .pr-table td { padding: 1.6mm 2mm; border-bottom: 1px solid #e3e6e1; vertical-align: top; }
+  .pr-table tr { break-inside: avoid; }
+  .pr-title { font-weight: 600; }
+  /* Events table: the event name gets the most room, services the rest; the narrow columns size to content. */
+  .pr-events { table-layout: auto; }
+  .pr-events th:nth-child(2) { width: 30%; }
+  .pr-events th:nth-child(7) { width: 24%; }
+  .pr-trend-table th:first-child { width: 26mm; }
+  .pr-num { color: #7b857f; width: 6mm; }
+  .pr-nowrap { white-space: nowrap; }
+  .pr-risk-critical { color: #8f2a1c; font-weight: 700; }
+  .pr-risk-high { color: #a8541a; font-weight: 600; }
+
+  .pr-trend { margin-bottom: 6mm; }
+  .pr-trend h2 { font-size: 12pt; margin: 0 0 2mm; break-after: avoid; }
+  .pr-empty { padding: 8mm 0; text-align: center; color: #55615a; }
+}

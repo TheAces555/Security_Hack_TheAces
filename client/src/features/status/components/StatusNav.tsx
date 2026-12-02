@@ -1,15 +1,15 @@
 import clsx from 'clsx';
-import { LayoutDashboard, ListChecks, Map as MapIcon, Plus, type LucideIcon } from 'lucide-react';
+import { FileText, LayoutDashboard, ListChecks, Map as MapIcon, Plus, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 
 export type StatusView = 'overview' | 'events' | 'map';
 
 export const STATUS_VIEWS: StatusView[] = ['overview', 'events', 'map'];
 
-export const VIEW_META: Record<StatusView, { label: string; icon: LucideIcon; description: string }> = {
-  overview: { label: 'סקירה', icon: LayoutDashboard, description: 'מה קורה עכשיו ומה דורש תשומת לב' },
-  events: { label: 'אירועים פעילים', icon: ListChecks, description: 'כל האירועים שממתינים לטיפול או בטיפול' },
-  map: { label: 'מפת העיר', icon: MapIcon, description: 'שירותי העיר והאירועים הפתוחים על המפה' },
+export const VIEW_META: Record<StatusView, { label: string; icon: LucideIcon }> = {
+  overview: { label: 'סקירה', icon: LayoutDashboard },
+  events: { label: 'אירועים פעילים', icon: ListChecks },
+  map: { label: 'מפת העיר', icon: MapIcon },
 };
 
 export interface NavCounts {
@@ -40,7 +40,7 @@ function Badge({ view, counts }: { view: StatusView; counts: NavCounts }) {
  * Section navigation for the status screen: a sticky sidebar on wide screens, a row of tabs on narrow ones.
  * Sections are links (?view=…) so the browser's back button and shared links work.
  */
-export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; counts: NavCounts; onAddEvent: () => void }) {
+export function StatusNav({ view, counts, onAddEvent, onReport }: { view: StatusView; counts: NavCounts; onAddEvent: () => void; onReport: () => void }) {
   return (
     <>
       {/* Wide screens */}
@@ -52,6 +52,14 @@ export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; coun
         >
           <Plus aria-hidden className="size-4" />
           הוספת אירוע
+        </button>
+        <button
+          type="button"
+          onClick={onReport}
+          className="-mt-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-medium text-ink shadow-card transition-colors hover:border-forest/50 hover:text-forest focus-visible:outline-2 focus-visible:outline-sky-ink"
+        >
+          <FileText aria-hidden className="size-4" />
+          דוח PDF
         </button>
         <nav aria-label="חלקי מסך תמונת המצב">
           <ul className="flex flex-col gap-1">
@@ -81,8 +89,9 @@ export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; coun
 
       {/* Narrow screens */}
       <div className="flex flex-col gap-3 lg:hidden">
-        <nav aria-label="חלקי מסך תמונת המצב" className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
-          <ul className="flex w-max gap-1 rounded-xl border border-line bg-white p-1 shadow-card">
+        <nav aria-label="חלקי מסך תמונת המצב">
+          {/* Three equal tabs across the screen: no sideways scrolling on phones. */}
+          <ul className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-white p-1 shadow-card sm:flex sm:w-max">
             {STATUS_VIEWS.map((v) => {
               const Icon = VIEW_META[v].icon;
               const active = v === view;
@@ -92,7 +101,7 @@ export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; coun
                     to={viewHref(v)}
                     aria-current={active ? 'page' : undefined}
                     className={clsx(
-                      'group flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition-colors',
+                      'group flex h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 text-xs transition-colors sm:gap-2 sm:px-3 sm:text-sm',
                       active ? 'bg-forest font-medium text-white' : 'text-muted hover:text-ink',
                     )}
                   >
@@ -109,14 +118,24 @@ export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; coun
             })}
           </ul>
         </nav>
-        <button
-          type="button"
-          onClick={onAddEvent}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-forest px-4 text-sm font-medium text-white shadow-card active:scale-[0.98]"
-        >
-          <Plus aria-hidden className="size-4" />
-          הוספת אירוע
-        </button>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <button
+            type="button"
+            onClick={onAddEvent}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-forest px-4 text-sm font-medium text-white shadow-card active:scale-[0.98]"
+          >
+            <Plus aria-hidden className="size-4" />
+            הוספת אירוע
+          </button>
+          <button
+            type="button"
+            onClick={onReport}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-medium text-ink shadow-card active:scale-[0.98]"
+          >
+            <FileText aria-hidden className="size-4" />
+            דוח PDF
+          </button>
+        </div>
       </div>
     </>
   );

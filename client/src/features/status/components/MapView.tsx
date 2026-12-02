@@ -57,8 +57,9 @@ export function MapView({ city, nodes, incidents, reports }: { city: City; nodes
   const allSelected = selected.size === SEVERITY_ORDER.length;
   const fitKey = SEVERITY_ORDER.filter((s) => selected.has(s)).join(',') + `|${placed.length}`;
 
+  // isolate: Leaflet's panes use z-index 400–1000; keep them inside this card so the add-event window stays on top.
   return (
-    <section aria-label="מפת העיר" className={`flex flex-col overflow-hidden shadow-card ${CARD}`}>
+    <section aria-label="מפת העיר" className={`isolate flex flex-col overflow-hidden shadow-card ${CARD}`}>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-line px-4 py-3">
         <div role="group" aria-label="סינון לפי חומרה" className="flex flex-wrap items-center gap-1.5">
           <button

@@ -66,14 +66,7 @@ function AttentionList({ events, now, onOpen }: { events: CrisisEvent[]; now: nu
   const minutes = ATTENTION_AFTER_MS / 60_000;
 
   return (
-    <Card
-      title="דורש תשומת לב"
-      subtitle={
-        <>
-          אירועים בחומרה גבוהה או קריטית שלא החל בהם טיפול <bdi>{minutes}</bdi> דקות מקבלתם
-        </>
-      }
-    >
+    <Card title="דורש תשומת לב">
       {overdue.length === 0 ? (
         <p className="px-5 pt-2 pb-6 text-sm text-muted">אין אירועים חמורים שממתינים לטיפול יותר מ־<bdi>{minutes}</bdi> דקות.</p>
       ) : (
@@ -122,15 +115,7 @@ function ResponseTime({ rt }: { rt: StatusOverview['responseTime'] }) {
         <h2 id="rt-title" className="text-sm font-semibold text-ink">
           זמן טיפול ממוצע היום
         </h2>
-        <p className="mt-0.5 text-xs text-muted">
-          {rt ? (
-            <>
-              מקבלה ועד סגירה, לפי <bdi>{rt.count}</bdi> {rt.count === 1 ? 'אירוע שנסגר' : 'אירועים שנסגרו'}
-            </>
-          ) : (
-            'עדיין לא נסגרו אירועים היום'
-          )}
-        </p>
+        {!rt && <p className="mt-0.5 text-xs text-muted">עדיין לא נסגרו אירועים היום</p>}
       </div>
       {rt && (
         <p className="shrink-0 text-2xl font-semibold tabular-nums text-ink">
@@ -159,9 +144,11 @@ export function OverviewView({
       <ResponseTime rt={overview.responseTime} />
       <RepeatingReports className={clsx(CARD, 'shadow-card')} iconClassName="bg-paper text-forest" mutedClassName="text-muted" />
       <Kpis counts={counts} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {/* AI insights banner hidden for now; restore with <AiInsights insights={overview.aiInsights} now={now} /> from './AiInsights'. */}
+      {/* minmax(0,1fr): an implicit column grows to its widest row and pushes the page sideways on phones. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <AttentionList events={events} now={now} onOpen={onOpen} />
-        <Card title="שירותים שנפגעו" subtitle="חלוקת הפגיעה של האירועים הפתוחים" className="self-start">
+        <Card title="שירותים שנפגעו" className="self-start">
           <ServiceBars load={overview.sectorLoad} />
         </Card>
       </div>

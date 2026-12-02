@@ -4,7 +4,7 @@ import type { ReportEventType, ReportImpactUnit, ReportedEventStatus, ReportedSo
 // Mapped from the shared city store by data/live.ts. City codes are 10-digit strings: never parse them as numbers.
 
 export type Severity = RiskDisplayLevel;
-export type EventStatus = 'received' | 'in_progress' | 'monitoring' | 'resolved';
+export type EventStatus = 'received' | 'in_progress' | 'resolved';
 export type EmergencyLevel = 1 | 2 | 3 | 4;
 
 export interface CrisisEvent {

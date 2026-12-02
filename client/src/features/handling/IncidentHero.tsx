@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Check, UserRound } from "lucide-react";
-import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, type Incident, type IncidentDetailsResponse, type IncidentRiskResult, type IncidentStatus } from "@ccc/shared";
+import { HANDLING_STATUSES, INCIDENT_STATUS_HE, handlingStatus, RISK_LEVEL_HE, type Incident, type IncidentDetailsResponse, type IncidentRiskResult, type IncidentStatus } from "@ccc/shared";
 import { Button, formatRiskValue } from "../../app/ui.tsx";
 import { formatDateTime } from "../../lib/format.tsx";
 import { handlingApi, run } from "./actions.ts";
@@ -31,7 +31,8 @@ function RiskDial({ risk }: { risk: IncidentRiskResult | undefined }) {
         />
       </svg>
       <div className="text-center leading-none">
-        <span className="block text-3xl font-bold tabular-nums">
+        {/* A decimal score ("88.33") is too wide for the ring at the full size. */}
+        <span className={clsx("block font-bold tabular-nums", formatted.length > 3 ? "text-xl" : "text-3xl")}>
           <bdi>{formatted}</bdi>
         </span>
         <span className="mt-1 block text-xs font-medium">{RISK_LEVEL_HE[level]}</span>
@@ -41,14 +42,14 @@ function RiskDial({ risk }: { risk: IncidentRiskResult | undefined }) {
 }
 
 /**
- * The incident's progress as a four-step track. Commanders move it by clicking a step;
+ * The incident's progress as a three-step track (התקבל → בטיפול → טופל). Commanders move it by clicking a step;
  * the last step ("טופל") opens the closing checklist instead of closing right away.
  */
 function StatusTrack({ status, editable, onPick }: { status: IncidentStatus; editable: boolean; onPick: (s: IncidentStatus) => void }) {
-  const current = INCIDENT_STATUSES.indexOf(status);
+  const current = HANDLING_STATUSES.indexOf(handlingStatus(status));
   return (
-    <ol className="grid grid-cols-4" aria-label="שלב הטיפול באירוע">
-      {INCIDENT_STATUSES.map((s, i) => {
+    <ol className="grid grid-cols-3" aria-label="שלב הטיפול באירוע">
+      {HANDLING_STATUSES.map((s, i) => {
         const done = i < current;
         const here = i === current;
         return (

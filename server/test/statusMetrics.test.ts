@@ -1,3 +1,4 @@
+import { STATUS_FROM_DB, STATUS_TO_DB } from "../../client/src/features/status/data/live";
 import { describe, expect, it } from "vitest";
 import { averageResponseTime, computeSummary, formatDuration } from "../../client/src/features/status/utils/summary.ts";
 import type { CrisisEvent } from "../../client/src/features/status/types.ts";
@@ -18,8 +19,9 @@ describe("today's total", () => {
 });
 
 describe("status cards", () => {
-  it("count contained (בבקרה) incidents as in progress", () => {
-    expect(computeSummary([ev(at(1, 9), "monitoring"), ev(at(1, 10), "in_progress")], now).inProgress).toBe(2);
+  it("shows an old contained (CONTAINED) incident as in progress: only התקבל / בטיפול / טופל remain", () => {
+    expect(STATUS_FROM_DB.CONTAINED).toBe("in_progress");
+    expect(Object.values(STATUS_TO_DB)).toEqual(["OPEN", "IN_TREATMENT", "RESOLVED"]);
   });
 });
 

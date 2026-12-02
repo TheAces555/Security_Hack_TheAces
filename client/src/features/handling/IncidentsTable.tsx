@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { ArrowDownUp, ChevronDown, ChevronLeft, ChevronUp, ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { Link } from "react-router";
-import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, directRiskServiceKeys, type Incident, type IncidentRiskResult, type IncidentStatus } from "@ccc/shared";
+import { HANDLING_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, handlingStatus, type HandlingStatus, directRiskServiceKeys, type Incident, type IncidentRiskResult, type IncidentStatus } from "@ccc/shared";
 import { incidentPath } from "../../app/nav.ts";
 import { useCityStore } from "../../app/store.ts";
 import { EmptyState, RiskGlyph, formatRiskValue } from "../../app/ui.tsx";
@@ -16,7 +16,7 @@ interface SortState {
   key: SortKey;
   dir: SortDir;
 }
-type StatusFilter = "open" | "all" | IncidentStatus;
+type StatusFilter = "open" | "all" | HandlingStatus;
 
 /** The direction each column starts in when picked: worst, newest and most-affected first. */
 const FIRST_DIR: Record<SortKey, SortDir> = { title: "asc", services: "desc", risk: "desc", status: "asc", created: "desc", updated: "desc" };
@@ -39,7 +39,7 @@ const COMPARE: Record<SortKey, (a: Row, b: Row) => number> = {
   title: (a, b) => he.compare(a.incident.title_he, b.incident.title_he),
   services: (a, b) => a.services.length - b.services.length || he.compare(a.services.join(","), b.services.join(",")),
   risk: (a, b) => b.riskOrder - a.riskOrder,
-  status: (a, b) => INCIDENT_STATUSES.indexOf(a.incident.status) - INCIDENT_STATUSES.indexOf(b.incident.status),
+  status: (a, b) => HANDLING_STATUSES.indexOf(handlingStatus(a.incident.status)) - HANDLING_STATUSES.indexOf(handlingStatus(b.incident.status)),
   created: (a, b) => a.incident.created_at.localeCompare(b.incident.created_at),
   updated: (a, b) => a.incident.updated_at.localeCompare(b.incident.updated_at),
 };
@@ -82,7 +82,7 @@ export function IncidentsTable() {
     const q = query.trim().toLowerCase();
     const order = new Map((evaluation ? [...evaluation.active, ...evaluation.closed] : []).map(({ incidentId }, index) => [incidentId, index]));
     const list: Row[] = incidents
-      .filter((i) => (filter === "all" ? true : filter === "open" ? i.status !== "RESOLVED" : i.status === filter))
+      .filter((i) => (filter === "all" ? true : filter === "open" ? i.status !== "RESOLVED" : handlingStatus(i.status) === filter))
       .map((i) => {
         const risk = riskByIncident.get(i.id);
         return { incident: i, risk, riskOrder: order.get(i.id) ?? Number.MAX_SAFE_INTEGER, services: directRiskServiceKeys(risk).map((k) => serviceName.get(k) ?? k) };
@@ -99,7 +99,7 @@ export function IncidentsTable() {
   return (
     // Table on the start side (right in RTL), sized to its content; metrics on the end side (left).
     <div className="flex flex-col gap-6 p-3 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
-      <div className="flex w-fit max-w-full flex-col gap-3">
+      <div className="flex w-full flex-col gap-3 sm:w-fit sm:max-w-full">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-ink">טיפול באירועים</h1>
@@ -113,14 +113,14 @@ export function IncidentsTable() {
                 חיפוש לפי שם אירוע או שירות
               </label>
               <Search aria-hidden className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-              <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש" className={clsx(fieldSm, "w-36 ps-7")} />
+              <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש" className={clsx(fieldSm, "w-28 ps-7 sm:w-36")} />
             </div>
             <label htmlFor={filterId} className="sr-only">
               סינון לפי סטטוס
             </label>
             <select id={filterId} value={filter} onChange={(e) => setFilter(e.target.value as StatusFilter)} className={fieldSm}>
               <option value="open">פתוחים</option>
-              {INCIDENT_STATUSES.map((s) => (
+              {HANDLING_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {INCIDENT_STATUS_HE[s]}
                 </option>
@@ -180,8 +180,9 @@ export function IncidentsTable() {
             <EmptyState>טוען…</EmptyState>
           ) : (
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-labelledby="incidents-title">
-              <table className="w-full text-sm">
-                <thead>
+              {/* Phones: every incident becomes a card (title, services, risk + button); sorting stays in the "מיון" select. */}
+              <table className="w-full text-sm max-sm:block">
+                <thead className="max-sm:hidden">
                   <tr className="border-b border-line text-xs text-ink-3">
                     {header("title", "אירוע", "ps-3")}
                     {header("services", "שירותים מושפעים")}
@@ -191,10 +192,10 @@ export function IncidentsTable() {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {rows.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-8 text-center text-sm text-ink-3">
+                    <tr className="max-sm:block">
+                      <td colSpan={4} className="px-4 py-8 text-center text-sm text-ink-3 max-sm:block">
                         {isFiltered ? "לא נמצאו אירועים התואמים לסינון" : "אין אירועים פתוחים"}
                       </td>
                     </tr>
@@ -236,9 +237,13 @@ function IncidentRow({ row: { incident: i, services, risk }, now, open, onToggle
     <>
       <tr
         onClick={onRowClick}
-        className={clsx("cursor-pointer border-b border-line transition-colors", resolved ? "text-ink-3 hover:bg-sunken" : tone.row)}
+        className={clsx(
+          "cursor-pointer border-b border-line transition-colors",
+          "max-sm:relative max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:py-1.5",
+          resolved ? "text-ink-3 hover:bg-sunken" : tone.row,
+        )}
       >
-        <td className="relative min-w-[12rem] max-w-[26rem] py-1.5 ps-3 pe-2">
+        <td className="relative py-1.5 ps-3 pe-2 max-sm:static max-sm:col-span-2 max-sm:py-0.5 sm:min-w-[12rem] sm:max-w-[26rem]">
           <span aria-hidden className={clsx("absolute inset-y-1.5 start-0 w-[3px] rounded-e-full", tone.bar)} />
           <span className="flex items-start gap-1.5">
             <button
@@ -256,10 +261,10 @@ function IncidentRow({ row: { incident: i, services, risk }, now, open, onToggle
             </Link>
           </span>
         </td>
-        <td className="min-w-[8rem] max-w-[20rem] px-2 py-1.5 text-xs text-ink-2">
+        <td className="px-2 py-1.5 text-xs text-ink-2 max-sm:col-span-2 max-sm:py-0.5 max-sm:ps-9 sm:min-w-[8rem] sm:max-w-[20rem]">
           {services.length === 0 ? <span className="text-ink-3">—</span> : services.join(", ")}
         </td>
-        <td className="whitespace-nowrap px-2 py-1.5">
+        <td className="whitespace-nowrap px-2 py-1.5 max-sm:ps-9">
           {score === null || band === "unknown" ? (
             <span className="text-xs text-ink-3">לא ידוע</span>
           ) : (
@@ -287,8 +292,8 @@ function IncidentRow({ row: { incident: i, services, risk }, now, open, onToggle
         grid-rows 0fr→1fr technique (the one height animation an accordion is allowed),
         while the content fades and settles 4px down. Closed, it is inert: no focus, not read out.
       */}
-      <tr id={panelId} aria-hidden={!open} inert={!open} className="bg-sunken/60">
-        <td colSpan={4} className="p-0">
+      <tr id={panelId} aria-hidden={!open} inert={!open} className="bg-sunken/60 max-sm:block">
+        <td colSpan={4} className="p-0 max-sm:block">
           <div
             className={clsx(
               "grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none",

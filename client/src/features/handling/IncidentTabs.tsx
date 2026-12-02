@@ -21,12 +21,12 @@ export function IncidentTabs({ tab, select, badges }: {
   tab: IncidentTab; select: (tab: IncidentTab) => void;
   badges?: Partial<Record<IncidentTab, { n: number; alert?: boolean } | null>>;
 }) {
-  return <div role="tablist" aria-label="חלקי הטיפול באירוע" className="-mx-3 flex gap-1 overflow-x-auto px-3 sm:mx-0 sm:w-fit sm:rounded-xl sm:bg-sunken sm:p-1">
+  return <div role="tablist" aria-label="חלקי הטיפול באירוע" className="flex flex-wrap gap-1 sm:w-fit sm:flex-nowrap sm:rounded-xl sm:bg-sunken sm:p-1">
     {incidentTabs.map((value) => {
       const active = value === tab;
       const badge = badges?.[value];
       return <button key={value} type="button" role="tab" id={`tab-${value}`} aria-selected={active} aria-controls={`panel-${value}`}
-        onClick={() => select(value)} className={clsx("inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm transition-colors",
+        onClick={() => select(value)} className={clsx("inline-flex h-10 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs transition-colors sm:flex-none sm:shrink-0 sm:gap-2 sm:px-4 sm:text-sm",
           active ? "bg-surface font-semibold text-ink shadow-[0_1px_3px_rgb(38_51_45/0.12)]" : "text-ink-2 hover:text-ink")}>
         {labels[value]}
         {badge && <span className={clsx("min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold tabular-nums",

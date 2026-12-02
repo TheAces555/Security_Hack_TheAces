@@ -105,27 +105,27 @@ export function RiskSummary({ incident }: { incident: IncidentRiskResult }) {
 export function RiskCriteriaTable({ incident }: { incident: IncidentRiskResult }) {
   const partial = incident.assessment !== "complete";
   return <div className="overflow-x-auto">
-    <table className="w-full min-w-[31rem] text-start text-xs">
+    <table className="w-full text-start text-xs sm:min-w-[31rem]">
       <thead className="bg-sunken text-ink-2">
         <tr>
-          <th scope="col" className="p-2 text-start">קריטריון</th>
-          <th scope="col" className="p-2 text-start">ערך</th>
-          <th scope="col" className="p-2 text-start">משקל</th>
-          <th scope="col" className="p-2 text-start">נקודות לפי המשקל</th>
-          {partial && <th scope="col" className="p-2 text-start">נקודות באומדן</th>}
+          <th scope="col" className="p-1 sm:p-2 text-start">קריטריון</th>
+          <th scope="col" className="p-1 sm:p-2 text-start">ערך</th>
+          <th scope="col" className="p-1 sm:p-2 text-start">משקל</th>
+          <th scope="col" className="p-1 sm:p-2 text-start">נקודות לפי המשקל</th>
+          {partial && <th scope="col" className="p-1 sm:p-2 text-start">נקודות באומדן</th>}
         </tr>
       </thead>
       <tbody className="divide-y divide-line">
         {incident.criteria.map((criterion) => (
           <tr key={criterion.key}>
-            <th scope="row" className="p-2 text-start font-medium text-ink">
+            <th scope="row" className="p-1 sm:p-2 text-start font-medium text-ink">
               {criterionLabels[criterion.key]}
               <span className="mt-0.5 block font-normal text-ink-3">{criterion.explanationHe}</span>
             </th>
-            <td className="p-2"><Num>{show(criterion.value)}</Num></td>
-            <td className="p-2"><Num>{criterion.weightPercent}%</Num></td>
-            <td className="p-2"><Num>{show(criterion.weightedPoints)}</Num></td>
-            {partial && <td className="p-2"><Num>{show(criterion.estimatePoints)}</Num></td>}
+            <td className="p-1 sm:p-2"><Num>{show(criterion.value)}</Num></td>
+            <td className="p-1 sm:p-2"><Num>{criterion.weightPercent}%</Num></td>
+            <td className="p-1 sm:p-2"><Num>{show(criterion.weightedPoints)}</Num></td>
+            {partial && <td className="p-1 sm:p-2"><Num>{show(criterion.estimatePoints)}</Num></td>}
           </tr>
         ))}
       </tbody>

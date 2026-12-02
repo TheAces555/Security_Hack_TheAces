@@ -112,7 +112,8 @@ export function Shell() {
               end={"end" in n}
               className={({ isActive }) =>
                 clsx(
-                  "relative flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors",
+                  // Phones: the screens share the row evenly, so the menu never scrolls sideways.
+                  "relative flex min-w-0 flex-1 items-center justify-center whitespace-nowrap px-1.5 text-sm transition-colors max-[359px]:text-xs sm:flex-none sm:shrink-0 sm:px-3",
                   isActive ? "font-medium text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-green" : "text-ink-2 hover:text-ink",
                 )
               }

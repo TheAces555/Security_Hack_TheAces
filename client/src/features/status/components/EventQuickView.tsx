@@ -99,7 +99,7 @@ export function EventQuickView({
         <div className="flex flex-col gap-5 overflow-y-auto px-5 py-5">
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">מצב הטיפול</legend>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="grid grid-cols-3 gap-1.5">
               {STATUSES.map((s) => {
                 const meta = STATUS_META[s];
                 const Icon = meta.icon;
