@@ -47,7 +47,8 @@ export function ReportsMap({ city, reloadKey }: { city: AgencyCityOption | null;
   if (!city) return <EmptyState>אין עדיין עיר זמינה להצגה במפה</EmptyState>;
   return (
     <div className="flex flex-col">
-      <div dir="ltr" className="h-64 overflow-hidden">
+      {/* `isolate` contains Leaflet's z-indexes (400–1000) so the map can't cover the report form popup (z-50). */}
+      <div dir="ltr" className="isolate h-64 overflow-hidden">
         <MapContainer key={city.cityCode} center={[city.center.lat, city.center.lng]} zoom={city.center.zoom} className="size-full" scrollWheelZoom={false}>
           <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' maxZoom={19} />
           {inCity.map((r) => (
