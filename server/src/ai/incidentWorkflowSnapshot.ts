@@ -85,18 +85,22 @@ export function buildIncidentWorkflowAdvice(snapshot: IncidentWorkflowSnapshot, 
   }));
   /** The aliased key goes to the AI/engines; the real catalog name is for the human-facing recommendation panel only. */
   const serviceNames = new Map(cityNodes.map((item) => [service(item.key), item.name_he]));
-  const resources = snapshot.resources.filter((item) => item.city_id === cityId).map((item) => ({
+  const cityResources = snapshot.resources.filter((item) => item.city_id === cityId);
+  const resources = cityResources.map((item) => ({
     id: alias("resource", item.id), city_id: modelCity, name_he: `משאב ${alias("resource", item.id).slice(-5)}`,
     type: item.type, available: item.available, assignment_capacity: item.assignment_capacity,
     created_at: item.created_at, lat: null, lng: null,
   }));
-  const tasks = snapshot.tasks.flatMap((item) => {
-    const id = ids.get(item.incident_id);
-    if (item.city_id !== cityId || !id) return [];
-    return [{ id: alias("task", item.id), city_id: modelCity, incident_id: id, title_he: `משימה ${alias("task", item.id).slice(-5)}`,
+  /** Real names for the human-facing panel only; the engines and the AI only ever see the aliased placeholder above. */
+  const resourceNames = new Map(cityResources.map((item) => [alias("resource", item.id), item.name_he]));
+  const cityTasks = snapshot.tasks.filter((item) => item.city_id === cityId && ids.has(item.incident_id));
+  const taskNames = new Map(cityTasks.map((item) => [alias("task", item.id), item.title_he]));
+  const tasks = cityTasks.map((item) => {
+    const id = ids.get(item.incident_id)!;
+    return { id: alias("task", item.id), city_id: modelCity, incident_id: id, title_he: `משימה ${alias("task", item.id).slice(-5)}`,
       priority: item.priority, assigned_resource_id: item.assigned_resource_id ? alias("resource", item.assigned_resource_id) : null,
       required_resource_types: item.required_resource_types, status: item.status, origin: item.origin, due_at: null,
-      created_at: item.created_at, updated_at: item.updated_at }];
+      created_at: item.created_at, updated_at: item.updated_at };
   });
   const observations = snapshot.observations.flatMap((item) => {
     const id = ids.get(item.incident_id);
@@ -117,7 +121,8 @@ export function buildIncidentWorkflowAdvice(snapshot: IncidentWorkflowSnapshot, 
   }, Object.fromEntries(nodes.map((node) => [node.key, {
     nameHe: serviceNames.get(node.key) ?? node.key, criticality: node.criticality,
     backupType: node.backup_type, backupMinutes: node.backup_minutes_remaining,
-  }])), INCIDENT_WORKFLOW_PROVENANCE, (id) => observations.filter((item) => item.incident_id === id).map((item) => item.id));
+  }])), INCIDENT_WORKFLOW_PROVENANCE, (id) => observations.filter((item) => item.incident_id === id).map((item) => item.id),
+    { resource: resourceNames, task: taskNames });
   const events = new Map(advice.events.map((event) => [event.id, event]));
   return new Map([...ids].flatMap(([id, key]) => {
     const event = events.get(key);

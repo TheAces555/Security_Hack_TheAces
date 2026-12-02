@@ -46,7 +46,9 @@ export function buildIncidentAdviceSnapshot(row: DynamicExercise, elapsedMs = 0)
 }
 
 export function assembleIncidentAdvice(exercise: PreparedDecisionContext, serviceDetails: ReturnType<typeof demoServiceDetails>,
-  provenance: Parameters<typeof adaptExercise>[1], verification: (id: string) => unknown[]) {
+  provenance: Parameters<typeof adaptExercise>[1], verification: (id: string) => unknown[],
+  /** Real catalog names for the human-facing panel only, keyed by the aliased id; the engines and the AI only ever see the aliased placeholder. */
+  displayNames?: { resource: Map<string, string>; task: Map<string, string> }) {
   const full = adaptExercise(exercise, provenance);
   const ordered = [...exercise.risk.active, ...exercise.risk.closed];
   const events = ordered.map((risk) => {
@@ -77,9 +79,11 @@ export function assembleIncidentAdvice(exercise: PreparedDecisionContext, servic
     const context: IncidentAdviceContext = {
       urgency: risk.band, coveragePercent: risk.coveragePercent, sources: sourceReview, openConflicts: contradictions.length,
       services: [...new Set([...risk.impacts.verified, ...risk.impacts.reported, ...possible.map((item) => item.serviceKey)])].map(nameOf),
-      resources: resources.map((item) => item.name_he),
+      resources: resources.map((item) => displayNames?.resource.get(item.id) ?? item.name_he),
       proposals: plan?.proposals.map((item) => ({
-        candidateId: `review-A-${item.taskId}-${item.resourceId}`, task: item.taskTitleHe, resource: item.resourceNameHe,
+        candidateId: `review-A-${item.taskId}-${item.resourceId}`,
+        task: displayNames?.task.get(item.taskId) ?? item.taskTitleHe,
+        resource: displayNames?.resource.get(item.resourceId) ?? item.resourceNameHe,
       })),
     };
     const missingInformation = full.request.decision.missing_information.filter((item) =>
