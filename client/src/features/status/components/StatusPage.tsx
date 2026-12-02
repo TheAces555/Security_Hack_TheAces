@@ -163,7 +163,6 @@ function StatusScreen() {
       {modalOpen && (
         <AddEventModal
           serviceOptions={data.serviceOptions}
-          cityCenter={data.city ? { lat: data.city.center_lat, lng: data.city.center_lng, zoom: data.city.default_zoom } : null}
           onClose={() => setModalOpen(false)} onSubmit={handleCreate} />
       )}
     </div>

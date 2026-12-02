@@ -8,7 +8,6 @@ import {
 } from '@ccc/shared';
 import { ATTACK_TYPES, REPORTED_SEVERITY_TONE, SEVERITY_META } from '../constants';
 import { DictationTextarea } from '../../agency-portal/DictationTextarea';
-import { LocationPicker } from '../../agency-portal/LocationPicker';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { NewEventInput } from '../types';
 import { nowLocalDateTime, validateNewEvent, type NewEventErrors } from '../utils/validation';
@@ -18,8 +17,6 @@ export type EventFormValues = Omit<NewEventInput, 'cityCode'>;
 interface Props {
   /** The city's service nodes; chosen keys go to the report's affected_asset_keys. */
   serviceOptions: Array<{ key: string; name: string }>;
-  /** Where the location map opens; null hides the map (city not loaded). */
-  cityCenter: { lat: number; lng: number; zoom: number } | null;
   onClose: () => void;
   onSubmit: (values: EventFormValues) => Promise<void>;
   /** Agency portal only: which city the report goes to. A city user's own city is implied. */
@@ -56,7 +53,7 @@ const inputCls =
 const severityOptions = [...REPORTED_SEVERITIES].reverse();
 const suggestedSeverity = { critical: 5, high: 4, medium: 3, low: 2 } as const;
 
-export function AddEventModal({ serviceOptions, cityCenter, onClose, onSubmit, citySelect }: Props) {
+export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }: Props) {
   const [values, setValues] = useState<EventFormValues>(EMPTY);
   const [errors, setErrors] = useState<NewEventErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -173,9 +170,8 @@ export function AddEventModal({ serviceOptions, cityCenter, onClose, onSubmit, c
                   id={fid('city')}
                   value={citySelect.value}
                   onChange={(e) => {
-                    // Services and the map differ between cities, so previous choices no longer apply.
+                    // Services differ between cities, so previous choices no longer apply.
                     set('affectedServices', []);
-                    set('pin', null);
                     citySelect.onChange(e.target.value);
                   }}
                   aria-invalid={cityMissing && !citySelect.value}
@@ -235,23 +231,6 @@ export function AddEventModal({ serviceOptions, cityCenter, onClose, onSubmit, c
                 />
               </Field>
             </div>
-
-            {(cityCenter || citySelect) && (
-              // A group, not a <label>: a label would forward map clicks to its first input.
-              <div role="group" aria-labelledby={fid('pin')}>
-                <p id={fid('pin')} className="mb-1.5 text-sm font-medium text-ink">
-                  מיקום מדויק על המפה <span className="font-normal text-muted">(לא חובה)</span>
-                </p>
-                {cityCenter ? (
-                  <LocationPicker key={citySelect?.value ?? 'own-city'} center={cityCenter} value={values.pin ?? null} onChange={(p) => set('pin', p)} />
-                ) : (
-                  // Agencies serving several cities pick one first: the map opens on that city's centre.
-                  <div className="grid h-40 place-items-center rounded-xl border border-dashed border-line bg-paper px-4 text-center text-sm text-muted">
-                    בחרו עיר למעלה כדי לסמן את מיקום האירוע על המפה
-                  </div>
-                )}
-              </div>
-            )}
 
             <Field id={fid('occurredAt')} label="תאריך ושעת תחילת האירוע" error={errors.occurredAt}>
               <input
