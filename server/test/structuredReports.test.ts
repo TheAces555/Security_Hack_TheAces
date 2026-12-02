@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { REPORT_EVENT_TYPES, reportCategory, riskLevel, type Report } from "@ccc/shared";
+import { REPORT_EVENT_TYPES, reportCategory, type Report } from "@ccc/shared";
 import { ingestPayloadSchema, ingestReport } from "../src/ingestion/ingest.ts";
 import { toReportPayload } from "../../client/src/features/status/data/live.ts";
 import type { NewEventInput } from "../../client/src/features/status/types.ts";
@@ -42,6 +42,17 @@ describe("report form and API contract", () => {
     expect(ingestPayloadSchema.parse(toReportPayload({ ...form, impactValue: "1.5" }))).toMatchObject({ impact: { value: 1.5, unit: null } });
   });
 
+  it("sends a documented denominator in the structured claim consumed by MCDM", () => {
+    const values = { ...form, impactValue: "30", impactUnit: "PEOPLE" as const, impactBasis: "אגף א׳", impactBasisTotal: "100" };
+    expect(validateNewEvent(values)).toEqual({});
+    expect(ingestPayloadSchema.parse(toReportPayload(values))).toMatchObject({
+      impact: { value: 30, unit: "PEOPLE", basis: "אגף א׳" }, claims: { "impact.basis_total": 100 },
+    });
+    expect(validateNewEvent({ ...values, impactBasisTotal: "20" })).toHaveProperty("impactBasisTotal");
+    expect(validateNewEvent({ ...values, impactBasis: "" })).toHaveProperty("impactBasisTotal");
+    expect(toReportPayload({ ...values, impactUnit: "PERCENT" })).not.toHaveProperty("claims");
+  });
+
   it("drops hidden attack type and validates malformed or future times and impact values", () => {
     expect(toReportPayload({ ...form, attackType: "כופר" }).attackType).toBeNull();
     expect(toReportPayload({ ...form, eventType: "CYBER", attackType: "כופר" }).attackType).toBe("כופר");
@@ -53,14 +64,14 @@ describe("report form and API contract", () => {
   it.each([
     { attackType: "כופר" }, { claims: { attack_type: "כופר" } }, { domain: "CYBER" },
     { verificationLevel: "VERIFIED" }, { confidence: 1 }, { city_id: "another-city" },
-    { status: "RESOLVED" }, { lat: 31 }, { occurredAt: "2999-01-01T10:00:00Z" },
+    { status: "RESOLVED" }, { reported_ai_demo: true }, { lat: 31 }, { occurredAt: "2999-01-01T10:00:00Z" },
     { impact: { value: -1 } }, { impact: { value: 101, unit: "PERCENT" } }, { impact: { value: 1.5, unit: "HOUSEHOLDS" } },
   ])("rejects invalid or server-managed fields %j", (extra) => {
     expect(ingestPayloadSchema.safeParse({ titleHe: "דיווח", eventType: "WATER", ...extra }).success).toBe(false);
   });
 });
 
-describe("structured report persistence and incident stub", () => {
+describe("structured report persistence and fusion", () => {
   let reportRow: Record<string, unknown>;
   let incidentRow: Record<string, unknown>;
   let loadServices: ReturnType<typeof vi.fn>;
@@ -115,7 +126,6 @@ describe("structured report persistence and incident stub", () => {
     });
     expect(incidentRow).toMatchObject({ city_id: city.city.cityId, domains: [], risk_score: null });
     expect(incidentRow).not.toHaveProperty("status");
-    expect(riskLevel(null)).toBe("unknown");
   });
 
   it("does not call an AI service when the city submits a description-free structured report", async () => {
@@ -139,7 +149,7 @@ describe("structured report persistence and incident stub", () => {
     expect(reportRow).toMatchObject({ agency_id: "agency-a", source_channel: "API", confidence: .65,
       reported_source: "FIELD_TEAM", verification_level: "REPORTED", domain: "INFRASTRUCTURE",
       impact_value: 0, affected_asset_keys: ["water_supply", "power_grid"] });
-    expect(incidentRow).toMatchObject({ risk_score: 70, domains: ["INFRASTRUCTURE"] });
+    expect(incidentRow).toMatchObject({ risk_score: null, domains: ["INFRASTRUCTURE"] });
   });
 
   it("denies an agency without access before touching operational tables", async () => {
@@ -159,7 +169,7 @@ describe("structured report persistence and incident stub", () => {
     await ingestReport(city, city.city.cityCode, { domain: "CYBER", titleHe: "דיווח קודם", occurredAt: "2025-07-01T14:00:00Z", reportedSeverity: 3, claims: { attack_type: "כופר" } });
     expect(reportRow).toMatchObject({ event_type: null, attack_type: null, claims: { attack_type: "כופר" }, reported_severity: 3 });
     expect(reportCategory(reportRow as unknown as Report, ["CYBER"])).toBe("כופר");
-    expect(incidentRow).toMatchObject({ risk_score: 50, domains: ["CYBER"] });
+    expect(incidentRow).toMatchObject({ risk_score: null, domains: ["CYBER"] });
   });
 
   it("reuses the original report after a failed processing attempt and never repeats a committed link", async () => {

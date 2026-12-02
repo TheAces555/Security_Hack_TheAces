@@ -12,3 +12,4 @@ export function useOpenIncident() {
 }
 
 export const incidentPath = (id: string) => `/incident/${id}`;
+export const syntheticIncidentPath = (id: string, tab?: "ai") => `${incidentPath(id)}?data=demo${tab ? `&tab=${tab}` : ""}`;

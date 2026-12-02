@@ -1,4 +1,4 @@
-import { RISK_CRITERIA, type CityRiskAssessment, type Incident, type IncidentRiskResult, type RiskWeights } from "@ccc/shared";
+import { RISK_CRITERIA, type CityRiskEvaluation, type Incident, type IncidentCriteriaResponse, type IncidentRiskResult, type RiskWeights } from "@ccc/shared";
 import { assessCascade, type CascadeInput } from "./cascade.ts";
 import { buildRiskCriteria, type RiskCriterionInputs, type RiskReport } from "./mcdmCriteria.ts";
 import { riskPolicy, sensitivityWeights, validateRiskPolicy, validateRiskWeights, type RiskPolicy } from "./riskPolicy.ts";
@@ -40,7 +40,9 @@ function scoreRisk(criteria: RiskCriterionInputs, policy: RiskPolicy): Pick<Inci
   };
 }
 
-function compareRisk(a: IncidentRiskResult, b: IncidentRiskResult) {
+type RiskOrder = Pick<IncidentRiskResult, "incidentId" | "score" | "coveragePercent">;
+
+export function compareRisk(a: RiskOrder, b: RiskOrder) {
   const scoreOrder = (b.score ?? -1) - (a.score ?? -1);
   if (scoreOrder) return scoreOrder;
   if (a.coveragePercent !== b.coveragePercent) return b.coveragePercent - a.coveragePercent;
@@ -66,7 +68,7 @@ function byIncident<T extends { city_id: string; incident_id: string | null }>(r
 }
 
 /** Calculates both rankings from the same normalised evidence and the same evaluation time. */
-export function assessCityRisk(input: CityMcdmInput, policy = riskPolicy, alternativeWeights: RiskWeights = sensitivityWeights): CityRiskAssessment {
+export function assessCityRisk(input: CityMcdmInput, policy = riskPolicy, alternativeWeights: RiskWeights = sensitivityWeights): CityRiskEvaluation {
   validateRiskPolicy(policy);
   validateRiskWeights(alternativeWeights);
   const { asOf, cityId } = input;
@@ -75,11 +77,13 @@ export function assessCityRisk(input: CityMcdmInput, policy = riskPolicy, altern
   const catalogue = new Map(nodes.map((node) => [node.key, node]));
   const reports = byIncident(input.reports.filter((report) => !report.is_duplicate), cityId);
   const observations = byIncident(input.observations, cityId);
+  const incidentCriteria: IncidentCriteriaResponse[] = [];
   const prepared = input.incidents.filter((incident) => incident.city_id === cityId).map((incident): PreparedIncident => {
     const incidentReports = reports.get(incident.id) ?? [];
     const temporal = assessTemporalRisk(incident, incidentReports, asOf);
     const cascade = assessCascade({ incident, reports: incidentReports, nodes, catalogueKeys: input.catalogueKeys,
       observations: observations.get(incident.id) ?? [], asOf });
+    incidentCriteria.push({ incidentId: incident.id, asOf: evaluatedAt, temporal, cascade });
     return { incidentId: incident.id, titleHe: incident.title_he, status: incident.status,
       ...buildRiskCriteria(incidentReports, catalogue, temporal, cascade, policy.normalisation) };
   });
@@ -87,7 +91,7 @@ export function assessCityRisk(input: CityMcdmInput, policy = riskPolicy, altern
   const alternative = rankRisk(prepared.filter((incident) => incident.status !== "RESOLVED"), { ...policy, weights: alternativeWeights });
   const alternativeById = new Map(alternative.active.map((incident) => [incident.incidentId, incident]));
   return {
-    asOf: evaluatedAt, ...baseline,
+    asOf: evaluatedAt, ...baseline, incidentCriteria,
     sensitivity: { weights: alternativeWeights, changes: baseline.active.map(({ incidentId, rank, score }) => {
       const other = alternativeById.get(incidentId)!;
       return { incidentId, baselineRank: rank, alternativeRank: other.rank, baselineScore: score, alternativeScore: other.score };

@@ -1,25 +1,21 @@
 import clsx from "clsx";
-import { Check, Minus, TrendingDown, TrendingUp, UserRound } from "lucide-react";
-import { HANDLING_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, TREND_HE, handlingStatus, riskLevel, type Incident, type IncidentDetailsResponse, type IncidentStatus, type Trend } from "@ccc/shared";
-import { Button } from "../../app/ui.tsx";
+import { Check, UserRound } from "lucide-react";
+import { HANDLING_STATUSES, INCIDENT_STATUS_HE, handlingStatus, RISK_LEVEL_HE, type Incident, type IncidentDetailsResponse, type IncidentRiskResult, type IncidentStatus } from "@ccc/shared";
+import { Button, formatRiskValue } from "../../app/ui.tsx";
 import { formatDateTime } from "../../lib/format.tsx";
 import { handlingApi, run } from "./actions.ts";
 import { RISK_TONE, fieldSm } from "./styles.ts";
 
-const TREND_ICON: Record<Trend, { icon: typeof TrendingUp; tone: string }> = {
-  ESCALATING: { icon: TrendingUp, tone: "text-risk-high" },
-  STABLE: { icon: Minus, tone: "text-ink-2" },
-  IMPROVING: { icon: TrendingDown, tone: "text-status-ok" },
-};
-
 /** Risk score as a ring that fills with the score, in the incident's severity colour. */
-function RiskDial({ score }: { score: number | null }) {
-  if (score === null) return <p className="grid size-28 shrink-0 place-items-center rounded-full border border-line text-xs text-ink-3">ציון לא ידוע</p>;
-  const level = riskLevel(score);
+function RiskDial({ risk }: { risk: IncidentRiskResult | undefined }) {
+  const score = risk?.score ?? null;
+  const level = risk?.band;
+  if (score === null || !level) return <p className="grid size-28 shrink-0 place-items-center rounded-full border border-line text-xs text-ink-3">{risk ? "מידע חלקי מדי" : "ציון לא ידוע"}</p>;
+  const formatted = formatRiskValue(score);
   const r = 40;
   const c = 2 * Math.PI * r;
   return (
-    <div className={clsx("relative grid size-28 shrink-0 place-items-center", RISK_TONE[level].text)} role="img" aria-label={`ציון סיכון ${score} מתוך 100, ${RISK_LEVEL_HE[level]}`}>
+    <div className={clsx("relative grid size-28 shrink-0 place-items-center", RISK_TONE[level].text)} role="img" aria-label={`ציון סיכון ${formatted} מתוך 100, ${RISK_LEVEL_HE[level]}`}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden>
         <circle cx="50" cy="50" r={r} fill="none" stroke="currentColor" strokeOpacity="0.14" strokeWidth="9" />
         <circle
@@ -35,8 +31,9 @@ function RiskDial({ score }: { score: number | null }) {
         />
       </svg>
       <div className="text-center leading-none">
-        <span className="block text-3xl font-bold tabular-nums">
-          <bdi>{score}</bdi>
+        {/* A decimal score ("88.33") is too wide for the ring at the full size. */}
+        <span className={clsx("block font-bold tabular-nums", formatted.length > 3 ? "text-xl" : "text-3xl")}>
+          <bdi>{formatted}</bdi>
         </span>
         <span className="mt-1 block text-xs font-medium">{RISK_LEVEL_HE[level]}</span>
       </div>
@@ -91,6 +88,7 @@ export function IncidentHero({
   incident,
   category,
   startedAt,
+  risk,
   isCommander,
   details,
   onClose,
@@ -98,14 +96,14 @@ export function IncidentHero({
   incident: Incident;
   category: string;
   startedAt: string | null;
+  risk: IncidentRiskResult | undefined;
   isCommander: boolean;
   details: IncidentDetailsResponse | null;
   onClose: () => void;
 }) {
-  const level = riskLevel(incident.risk_score);
+  const level = risk?.band ?? "unknown";
+  const affectedCount = risk ? risk.impacts.reported.length + risk.impacts.verified.length : 0;
   const tone = RISK_TONE[level];
-  const trend = TREND_ICON[incident.trend];
-  const TrendIcon = trend.icon;
   const resolved = incident.status === "RESOLVED";
 
   const pick = (next: IncidentStatus) => {
@@ -123,18 +121,15 @@ export function IncidentHero({
             <span className="rounded-full bg-surface/80 px-2.5 py-1 text-ink-2">
               {startedAt ? <>התחיל <bdi className="font-medium text-ink">{formatDateTime(startedAt)}</bdi></> : "מועד התחלה לא ידוע"}
             </span>
-            <span className={clsx("inline-flex items-center gap-1 rounded-full bg-surface/80 px-2.5 py-1 font-medium", trend.tone)}>
-              <TrendIcon aria-hidden className="size-3.5" />
-              {TREND_HE[incident.trend]}
-            </span>
-            {incident.affected_service_keys.length > 0 && (
+            {risk?.rank != null && <span className="rounded-full bg-surface/80 px-2.5 py-1 text-ink-2">עדיפות בעיר <bdi>{risk.rank}</bdi></span>}
+            {affectedCount > 0 && (
               <span className="rounded-full bg-surface/80 px-2.5 py-1 text-ink-2">
-                <bdi className="font-medium text-ink">{incident.affected_service_keys.length}</bdi> שירותים מושפעים
+                <bdi className="font-medium text-ink">{affectedCount}</bdi> שירותים מושפעים
               </span>
             )}
           </div>
         </div>
-        <RiskDial score={incident.risk_score} />
+        <RiskDial risk={risk} />
       </div>
 
       <div className="flex flex-col gap-5 border-t border-ink/[0.06] bg-surface/70 px-5 py-5 sm:px-7 lg:flex-row lg:items-center lg:gap-10">

@@ -46,16 +46,17 @@
 | פקודה | מה היא עושה |
 |---|---|
 | `npm run dev` | שרת ולקוח יחד |
+| `npm.cmd run dev:gemini` | ב־Windows, הפעלת הלקוח, שרת Express, FastAPI במצב Gemini ועובד ההמלצות הסינתטיות |
 | `npm test` | בדיקות: מפתחות API, מזהים ובידוד RLS על ה-migrations עצמם (בלי חיבור ל-Supabase) |
 | `npm run typecheck` | בדיקת TypeScript לכל החבילות |
 | `npm run create-admin -- --email … --name …` | יצירת מנהל מערכת |
 | `npm run wipe -- --yes` | **מוחק את כל הנתונים ואת כל המשתמשים** בפרויקט שב-`.env`. בלתי הפיך |
 
-### תדריך AI מקומי לתרגיל סינתטי
+### המלצות AI במסך הטיפול באירוע
 
-מסך **הערכת מצב** כולל תרגילים סינתטיים נפרדים לפי עיר. מפקד עירוני פותח תרגיל. משתמשי העיר בוחרים בטופס אירוע, דיווח המשך או מצב משאב מקטלוג השרת. הכפתור **יצירת תדריך** מפעיל את שירות ה־AI על הגרסה הנוכחית של התרגיל. דיווחים עירוניים רגילים אינם מועברים לשירות. חישובי התרגיל זמינים גם בלי Python.
+אב־הטיפוס מיועד לפרויקט Supabase שמכיל נתונים פיקטיביים בלבד. לפני החלת [מיגרציה 015](supabase/migrations/015_incident_ai.sql), עצרו את עובד ה־AI הקודם. לאחר הפריסה, פתחו אירוע ברשימת **טיפול באירועים** ובחרו **המלצות AI**. עובד הרקע מכין תוצאות לאירועים פתוחים ומעדכן אותן בעקבות שינויים בדיווחים, בסטטוס, באימות או בזמינות משאבים. הקלט למודל כולל שדות מובנים ומזהים חלופיים, ללא תיאורי דיווחים, שמות משתמשים ומיקום גאוגרפי.
 
-1. הגדירו את `.env` מול Supabase מקומי ובו משתמש עירוני. החילו בו את המיגרציות לפי הסדר עד `012_dynamic_exercises.sql`. הטבלה `synthetic_exercises` שומרת את פעולות הקטלוג בלבד. הטבלאות `briefings` ו-`decisions` משמשות לשמירת תדריכים ואישורים.
+1. הטבלה `incident_ai_jobs` שומרת את מצב התור. ההמלצות והאישורים נשמרים ב־`briefings` וב־`decisions`. המלצות עבר של אירוע רגיל נשארות בלשונית שלו, והמלצות מאירועי קטלוג זמינות לקריאה ב־`/incident?data=demo`.
 2. התקינו Python 3.10 ומעלה והריצו משורש הפרויקט ב-PowerShell. הגדירו את אותו סוד אקראי של לפחות 32 תווים ב-`CRISISMIND_AI_SERVICE_TOKEN` בשתי הסביבות הפרטיות. את Python אפשר להריץ בלי מפתח Gemini במצב Mock.
 
    ```powershell
@@ -65,28 +66,22 @@
    .\.venv\Scripts\python -m uvicorn ai_service.app:app --host 127.0.0.1 --port 8001
    ```
 
-3. הוסיפו ל-`.env` של שרת TypeScript את `CRISISMIND_AI_SERVICE_URL=http://127.0.0.1:8001`. הריצו `npm run start -w server` ו-`npm run dev -w client` בטרמינלים נפרדים. התחברו כמפקד עירוני, פתחו **הערכת מצב** ואז **פתיחת תרגיל**. הוסיפו דיווח מהקטלוג ובחרו **יצירת תדריך**. הוספת דיווח המשך או שינוי מצב משאב יוצרים גרסת תרגיל חדשה והופכים את התדריך הקודם למיושן.
+3. להרצת Mock עם עובד הרקע, הגדירו לשרת TypeScript את `CRISISMIND_AI_SERVICE_URL=http://127.0.0.1:8001` ואת `CRISISMIND_AI_WORKER_ENABLED=true` לתהליך העובד. הריצו `npm run start:incident-ai-worker -w server` בטרמינל נפרד.
 4. להרצת בדיקת החוזה הדו-כיוונית כחלק מ-`npm test`, הגדירו `$env:CRISISMIND_TEST_PYTHON = (Resolve-Path .venv/Scripts/python.exe).Path`. בדיקות השירות זמינות גם בנפרד באמצעות `python -B -m unittest discover -s ai_service/tests -v` מתוך הסביבה הווירטואלית.
 
 Express ממשיך להתארח כרגיל. בפריסה עתידית יש לארח את Python כשירות נפרד ולהגדיר כתובת HTTPS שנגישה לשרת בלבד. ברירת המחדל היא Mock. הפעלת Gemini בעתיד דורשת אישור ובדיקה נפרדים, ומוגדרת בשירות Python בלבד באמצעות `CRISISMIND_AI_MODE`, `CRISISMIND_AI_ALLOW_GEMINI` ו-`GEMINI_API_KEY`. אפשר להגדיר תיקיית מטמון מתמשכת ב-`CRISISMIND_AI_CACHE_DIR`. ברירות המחדל לזמן המתנה הן 18 שניות ב-Python ו-20 שניות ב-TypeScript, דרך `CRISISMIND_AI_DEADLINE_SECONDS` ו-`CRISISMIND_AI_HTTP_TIMEOUT_MS` בהתאמה.
 
-לבדיקה חיה מורשית על התרחיש הסינתטי, פתחו חלון PowerShell נפרד משורש הפרויקט. הגדירו מראש את אסימון השירות בשני השרתים והזינו את מפתח Gemini בשורת הקלט המוסתרת. הפעילו את TypeScript בחלון נפרד עם `CRISISMIND_AI_HTTP_TIMEOUT_MS=125000` כדי לאפשר לאתחול הקר להסתיים.
+להפעלת Gemini בפיתוח מקומי ב־Windows, הריצו משורש הפרויקט:
 
 ```powershell
-$env:CRISISMIND_AI_MODE = "gemini"
-$env:CRISISMIND_AI_ALLOW_GEMINI = "true"
-$env:CRISISMIND_AI_DEADLINE_SECONDS = "120"
-$geminiSecret = Read-Host "Gemini API key (hidden)" -AsSecureString
-try {
-    $env:GEMINI_API_KEY = [pscredential]::new("Gemini", $geminiSecret).GetNetworkCredential().Password
-    .\.venv\Scripts\python -B -m uvicorn ai_service.app:app --host 127.0.0.1 --port 8001
-} finally {
-    Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
-    $geminiSecret.Dispose()
-}
+npm.cmd run dev:gemini
 ```
 
-המדדים `ai_initialization` ו-`ai_decision` ביומן FastAPI כוללים זמן אתחול, אחזור, יצירה וזמן עיבוד כולל בשניות. אפשר להשוות מדידה ראשונה למדידה לאחר אתחול. בסיום הבדיקה עוצרים את השירות ב-`Ctrl+C`.
+הפקודה משתמשת בהגדרות הקיימות ב־`.env` וב־`ai_service/.env`. מפתח Gemini והאישור `CRISISMIND_AI_ALLOW_GEMINI=true` נדרשים בסביבת Python, ואסימון השירות צריך להתאים בשתי הסביבות. פתחו את רשימת האירועים ב־`http://localhost:5173/incident`. העובד סורק את התור כל 30 שניות וממשיך לעבוד כשהדפדפן סגור. `Ctrl+C` עוצר את ארבעת התהליכים.
+
+בתום תוקף ההמלצות העובד בודק את הפעולות ואת הציטוטים במאגר המקומי. אם ההמלצות עדיין תקפות, תאריך הבדיקה מופיע בלשונית ההמלצות והאישורים הקיימים נשמרים. שינוי משמעותי או כשל התאמה לראיות מתזמנים הפקה חדשה בתור. כשהבדיקה אינה זמינה, ההמלצות שפג תוקפן זמינות לעיון ואישורן חסום.
+
+המדדים `ai_initialization` ו־`ai_decision` ביומן FastAPI כוללים זמני אתחול, אחזור ויצירה.
 
 ## מזהים
 

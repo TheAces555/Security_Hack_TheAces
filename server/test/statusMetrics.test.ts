@@ -2,14 +2,13 @@ import { STATUS_FROM_DB, STATUS_TO_DB } from "../../client/src/features/status/d
 import { describe, expect, it } from "vitest";
 import { averageResponseTime, computeSummary, formatDuration } from "../../client/src/features/status/utils/summary.ts";
 import type { CrisisEvent } from "../../client/src/features/status/types.ts";
-import { scoreFromReportedSeverity } from "../src/analysis/pipeline.ts";
-import { REPORTED_SEVERITIES, riskLevel } from "@ccc/shared";
 
 const now = new Date(2026, 11, 1, 15, 0); // local time
 const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
 const ev = (createdAt: string, status: CrisisEvent["status"], resolvedAt: string | null = null): CrisisEvent => ({
   id: createdAt + status, ref: "x", cityCode: "0000000001", title: "t", category: "c", severity: "critical", status,
-  deptCode: null, location: "", createdAt, resolvedAt, updatedAt: createdAt, linkedReportIds: [], hasUnseen: false, unseenReportIds: [],
+  riskRank: null, deptCode: null, location: "", createdAt, resolvedAt, updatedAt: createdAt, linkedReportIds: [], hasUnseen: false, unseenReportIds: [],
+  hasOpenContradiction: false,
 });
 
 describe("today's total", () => {
@@ -45,11 +44,5 @@ describe("average response time", () => {
   });
   it("formats durations", () => {
     expect([20_000, 12 * 60_000, 60 * 60_000, 125 * 60_000].map(formatDuration)).toEqual(["פחות מדקה", "12 דק׳", "1 שע׳", "2 שע׳ 5 דק׳"]);
-  });
-});
-
-describe("reported severity → level", () => {
-  it("shows each choice at the level that was chosen", () => {
-    expect(REPORTED_SEVERITIES.map((s) => riskLevel(scoreFromReportedSeverity(s)))).toEqual(["low", "low", "medium", "high", "critical"]);
   });
 });

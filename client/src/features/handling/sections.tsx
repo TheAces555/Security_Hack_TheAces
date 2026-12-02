@@ -12,26 +12,24 @@ import {
   REPORT_IMPACT_UNIT_HE,
   RESOURCE_TYPES,
   RESOURCE_TYPE_HE,
-  SERVICE_STATUSES,
-  SERVICE_STATUS_HE,
   TASK_STATUSES,
   TASK_STATUS_HE,
   TIMELINE_KIND_HE,
   type Incident,
+  type IncidentResourcePlan,
   type Priority,
-  type ResourceSuggestion,
   type ResourceType,
-  type ServiceStatus,
   type SourceChannel,
   type Task,
   type TaskStatus,
   type TimelineKind,
 } from "@ccc/shared";
 import { useCityStore } from "../../app/store.ts";
-import { Button, ServiceStatusMark } from "../../app/ui.tsx";
+import { allocationShortageText, useCityAllocation } from "../../app/useCityAllocation.ts";
+import { Button } from "../../app/ui.tsx";
 import { Num, formatDateTime, formatTime } from "../../lib/format.tsx";
 import { handlingApi, run } from "./actions.ts";
-import { SERVICE_EDGE, SURFACE, field, fieldSm } from "./styles.ts";
+import { SURFACE, field, fieldSm } from "./styles.ts";
 
 const SOURCE: Record<SourceChannel, { label: string; icon: LucideIcon }> = {
   PORTAL: { label: "גוף חיצוני, דרך הפורטל", icon: Building2 },
@@ -61,111 +59,6 @@ function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactN
 }
 
 // ---------------------------------------------------------------------------
-// Impact: affected services and what is expected next
-// ---------------------------------------------------------------------------
-
-export function ServiceImpactPanel({ incident }: { incident: Incident }) {
-  const serviceNodes = useCityStore((s) => s.serviceNodes);
-  const affected = serviceNodes.filter((n) => incident.affected_service_keys.includes(n.key));
-  const nameOf = (key: string) => serviceNodes.find((n) => n.key === key)?.name_he ?? key;
-  const predictions = [...incident.predicted_impacts].sort((a, b) => a.in_minutes - b.in_minutes);
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section>
-        <SectionTitle>שירותים שנפגעו</SectionTitle>
-        {affected.length === 0 ? (
-          <div className={SURFACE}>
-            <Empty>לא שויכו שירותים לאירוע</Empty>
-          </div>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {affected.map((n) => {
-              const dependents = serviceNodes.filter((d) => d.depends_on.includes(n.key));
-              return (
-                <li key={n.id} className={clsx(SURFACE, "flex flex-col gap-3 border-s-4 p-4", SERVICE_EDGE[n.status])}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-ink [overflow-wrap:anywhere]">{n.name_he}</p>
-                    <ServiceStatusMark status={n.status} />
-                  </div>
-                  {(dependents.length > 0 || n.depends_on.length > 0) && (
-                    <dl className="flex flex-col gap-1 text-xs">
-                      {dependents.length > 0 && (
-                        <div>
-                          <dt className="inline text-ink-3">משפיע על </dt>
-                          <dd className="inline text-ink-2">{dependents.map((d) => d.name_he).join(", ")}</dd>
-                        </div>
-                      )}
-                      {n.depends_on.length > 0 && (
-                        <div>
-                          <dt className="inline text-ink-3">תלוי ב</dt>
-                          <dd className="inline text-ink-2">{n.depends_on.map(nameOf).join(", ")}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
-                  <label className="mt-auto flex items-center gap-2 text-xs text-ink-3">
-                    עדכון מצב
-                    <select
-                      className={clsx(fieldSm, "flex-1")}
-                      value={n.status}
-                      onChange={(e) => {
-                        const s = e.target.value as ServiceStatus;
-                        void run(() => handlingApi.setServiceStatus(n.key, s, incident.id), `${n.name_he}: ${SERVICE_STATUS_HE[s]}`);
-                      }}
-                    >
-                      {SERVICE_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {SERVICE_STATUS_HE[s]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <SectionTitle aside={<span className="text-xs text-ink-3">הערכה בלבד</span>}>מה צפוי בהמשך</SectionTitle>
-        <div className={SURFACE}>
-          {predictions.length === 0 ? (
-            <Empty>אין עדיין תחזית לאירוע</Empty>
-          ) : (
-            <ol className="relative flex flex-col gap-4 p-5">
-              {predictions.map((p, i) => {
-                const pct = Math.round(p.likelihood * 100);
-                return (
-                  <li key={i} className="flex gap-3">
-                    <span className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-sky-wash px-2.5 text-xs font-semibold text-sky-ink">
-                      <Clock aria-hidden className="size-3.5" />
-                      <bdi>+{p.in_minutes}</bdi> דק׳
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-ink">{p.text_he}</p>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-sunken" aria-hidden>
-                          <div className="h-full rounded-full bg-sky-ink" style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className="text-xs text-ink-3">
-                          סבירות <Num>{`${pct}%`}</Num>
-                        </span>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Tasks
 // ---------------------------------------------------------------------------
 
@@ -182,6 +75,10 @@ export function TasksPanel({ incident }: { incident: Incident }) {
   );
   const done = tasks.filter((t) => t.status === "DONE").length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+  const incidentOpen = incident.status !== "RESOLVED";
+  const { data, error: allocationError, refresh } = useCityAllocation(incidentOpen && tasks.some((task) =>
+    task.status !== "DONE" && !task.assigned_resource_id && task.required_resource_types?.length));
+  const plan = data && [...data.ranked, ...data.unranked].find((item) => item.incidentId === incident.id);
   const occupied = useMemo(() => {
     const counts = new Map<string, number>();
     for (const task of allTasks) if (task.status !== "DONE" && task.assigned_resource_id) {
@@ -214,7 +111,8 @@ export function TasksPanel({ incident }: { incident: Incident }) {
         ) : (
           <ul className="divide-y divide-line">
             {tasks.map((t) => (
-              <TaskRow key={t.id} task={t} occupied={occupied} incidentOpen={incident.status !== "RESOLVED"} />
+              <TaskRow key={t.id} task={t} occupied={occupied} incidentOpen={incidentOpen} plan={plan ?? undefined}
+                allocationError={allocationError} calculating={data === null} onAllocationChange={refresh} />
             ))}
           </ul>
         )}
@@ -223,23 +121,33 @@ export function TasksPanel({ incident }: { incident: Incident }) {
   );
 }
 
-function TaskRow({ task, occupied, incidentOpen }: { task: Task; occupied: ReadonlyMap<string, number>; incidentOpen: boolean }) {
+function TaskRow({ task, occupied, incidentOpen, plan, allocationError, calculating, onAllocationChange }: {
+  task: Task;
+  occupied: ReadonlyMap<string, number>;
+  incidentOpen: boolean;
+  plan: IncidentResourcePlan | undefined;
+  allocationError: string | null;
+  calculating: boolean;
+  onAllocationChange: () => void;
+}) {
   const resources = useCityStore((s) => s.resources);
-  const [suggestions, setSuggestions] = useState<ResourceSuggestion[] | null>(null);
+  const [showProposal, setShowProposal] = useState(false);
+  const [approving, setApproving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [requirements, setRequirements] = useState<ResourceType[] | null>(null);
   const [saving, setSaving] = useState(false);
   const done = task.status === "DONE";
 
-  const loadSuggestions = async () => {
-    await run(async () => setSuggestions(await handlingApi.suggest(task.id)));
-  };
+  const proposal = plan?.proposals.find((item) => item.taskId === task.id);
+  const shortage = plan?.shortages.find((item) => item.taskId === task.id);
+  const proposalStatus = allocationError ?? (calculating ? "מחשב הצעת משאב…" : shortage ? allocationShortageText[shortage.reason]
+    : plan?.rank === null ? "נדרש מידע נוסף לדירוג הסיכון ולהצעת משאב" : "אין הצעה למשימה בתוכנית העירונית");
 
   const saveRequirements = async () => {
     setSaving(true);
     if (await run(() => handlingApi.setTaskRequirements(task.id, requirements), "דרישת המשאב עודכנה")) {
       setEditing(false);
-      setSuggestions(null);
+      onAllocationChange();
     }
     setSaving(false);
   };
@@ -301,13 +209,13 @@ function TaskRow({ task, occupied, incidentOpen }: { task: Task; occupied: Reado
             </select>
             <button
               type="button"
-              onClick={() => void (suggestions ? setSuggestions(null) : loadSuggestions())}
+              onClick={() => setShowProposal(!showProposal)}
               disabled={!incidentOpen || !!task.assigned_resource_id || !task.required_resource_types?.length}
-              aria-expanded={!!suggestions}
+              aria-expanded={showProposal}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-green-ink hover:bg-green-wash disabled:opacity-50"
             >
               <Sparkles aria-hidden className="size-3.5" />
-              {suggestions ? "הסתרת ההצעה" : "הצעת משאב"}
+              {showProposal ? "הסתרת ההצעה" : "הצעת משאב"}
             </button>
             <Button variant="quiet" className="h-8 text-xs" onClick={() => {
               if (!editing) setRequirements(task.required_resource_types ?? null);
@@ -323,23 +231,29 @@ function TaskRow({ task, occupied, incidentOpen }: { task: Task; occupied: Reado
           <Button variant="secondary" className="h-8 text-xs" disabled={saving} onClick={() => void saveRequirements()}>שמירת הדרישה</Button>
         </div>}
 
-        {suggestions && !done && incidentOpen && !task.assigned_resource_id && (
-          <ul className="mt-3 flex flex-col gap-1.5" aria-label="צוותים מוצעים">
-            {suggestions.length === 0 && <li className="text-xs text-ink-3">אין הצעה למשימה בתוכנית העירונית. הפרטים במסך הערכת מצב.</li>}
-            {suggestions.slice(0, 3).map((s) => (
-              <li key={s.resourceId} className="flex flex-wrap items-center gap-2 rounded-xl bg-green-wash/60 px-3 py-2">
-                <span className="text-sm font-medium text-ink">{s.nameHe}</span>
-                <span className="text-xs text-ink-2">{s.reasonHe}</span>
+        {showProposal && !done && incidentOpen && !task.assigned_resource_id && !!task.required_resource_types?.length && (
+          <div className="mt-3" aria-live="polite">
+            {!proposal ? <p className="text-xs text-ink-3">{proposalStatus}</p> : (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-green-wash/60 px-3 py-2">
+                <span className="text-sm font-medium text-ink">{proposal.resourceNameHe}</span>
+                <span className="text-xs text-ink-2">{proposal.reasonHe}</span>
                 <Button
                   variant="secondary"
                   className="ms-auto h-7 rounded-lg px-2.5 text-xs"
-                  onClick={() => void run(() => handlingApi.assignTask(task.id, s.resourceId, true), `שובץ: ${s.nameHe}`).then(() => setSuggestions(null))}
+                  disabled={approving}
+                  onClick={async () => {
+                    setApproving(true);
+                    const ok = await run(() => handlingApi.assignTask(task.id, proposal.resourceId, true), `שובץ: ${proposal.resourceNameHe}`);
+                    onAllocationChange();
+                    if (ok) setShowProposal(false);
+                    setApproving(false);
+                  }}
                 >
                   אישור שיבוץ
                 </Button>
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </li>
@@ -433,6 +347,12 @@ export function ReportsPanel({ incident }: { incident: Incident }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {incident.correlation_reasons.length > 0 && <details className={clsx(SURFACE, "px-4 py-3 text-sm text-ink-2")}>
+        <summary className="cursor-pointer font-medium text-ink">נימוקי שיוך דיווחים לאירוע</summary>
+        <ul className="mt-2 list-disc space-y-1 ps-5">
+          {incident.correlation_reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+      </details>}
       {conflicts.length > 0 && (
         <section>
           <SectionTitle>סתירות בין דיווחים</SectionTitle>
@@ -486,6 +406,7 @@ export function ReportsPanel({ incident }: { incident: Incident }) {
                         )}
                         {r.observed_at && <span>מועד תצפית · <Num>{formatDateTime(r.observed_at)}</Num></span>}
                         {r.impact_basis && <span className="[overflow-wrap:anywhere]">בסיס ההשוואה · {r.impact_basis}</span>}
+                        {typeof r.claims["impact.basis_total"] === "number" && <span>כמות כוללת בבסיס ההשוואה · <Num>{r.claims["impact.basis_total"]}</Num></span>}
                         <span className="inline-flex items-center gap-1.5">
                           משקל מקור
                           <span className="h-1.5 w-12 overflow-hidden rounded-full bg-sunken" aria-hidden>

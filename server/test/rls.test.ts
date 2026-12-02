@@ -3,6 +3,7 @@
  * auth schema, then checks tenant isolation as the browser's `authenticated` role would see it.
  */
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
@@ -11,6 +12,8 @@ import { runReportFusion } from "../src/analysis/pipeline.ts";
 import type { FusionCommit, FusionSnapshot, FusionStore, FusionWrite } from "../src/analysis/fusionStore.ts";
 import { fusionPolicy } from "../src/analysis/fusionPolicy.ts";
 import { assessCityRisk, type CityMcdmInput } from "../src/analysis/mcdm.ts";
+import { buildIncidentWorkflowAdvice, type IncidentWorkflowSnapshot } from "../src/ai/incidentWorkflowSnapshot.ts";
+import { validateDecisionResponse } from "../src/ai/decisionResponse.ts";
 import type { Resource, Task } from "@ccc/shared";
 
 const migration = (f: string) => readFileSync(fileURLToPath(new URL(`../../supabase/migrations/${f}`, import.meta.url)), "utf8");
@@ -33,7 +36,7 @@ async function as(userId: string | null, sql: string) {
 beforeAll(async () => {
   db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(`
-    create role anon; create role authenticated; create role service_role;
+    create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth;
     create table auth.users (id uuid primary key, email text);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -70,6 +73,104 @@ beforeAll(async () => {
   await db.exec(migration("010_resource_allocation.sql"));
   await db.exec(migration("011_exercise_briefing_review.sql"));
   await db.exec(migration("012_dynamic_exercises.sql"));
+  await db.exec(migration("013_synthetic_incident_ai_jobs.sql"));
+  await db.exec(migration("014_reported_demo_ai.sql"));
+});
+
+describe("autonomous synthetic incident AI queue", () => {
+  it("serializes generations, keeps the cooldown and retry, discards changed snapshots and stops at closure", async () => {
+    const city = (await db.query<{ id: string }>("select id from cities order by city_code limit 1")).rows[0]!.id;
+    const exercise = (await db.query<{ id: string }>(
+      "insert into synthetic_exercises(city_id, created_by, catalog_id) values ($1,$2,'utilities-v1') returning id", [city, BS_USER])).rows[0]!.id;
+    const sync = (revision: number, state: string, fingerprint: string) => db.query(
+      "select sync_synthetic_incident_ai_job($1,$2,'E-R1',$3,now(),$4,$5,$6::jsonb)",
+      [city, exercise, revision, state, fingerprint, JSON.stringify({ status: state })]);
+    const claim = async () => (await db.query<{ job: { lease_token: string; desired_fingerprint: string; source_revision: number } | null }>(
+      "select claim_synthetic_incident_ai_job() as job")).rows[0]!.job;
+    const advanceCooldown = () => db.query("update synthetic_incident_ai_jobs set last_attempt_at = now() - interval '61 seconds', run_after = now() where exercise_id = $1", [exercise]);
+    const dispatch = async (job: NonNullable<Awaited<ReturnType<typeof claim>>>) => (await db.query<{ started: boolean }>(
+      "select begin_synthetic_incident_ai_dispatch($1,$2,'E-R1',$3,$4,$5) as started",
+      [city, exercise, job.lease_token, job.source_revision, job.desired_fingerprint])).rows[0]!.started;
+    const finish = async (job: NonNullable<Awaited<ReturnType<typeof claim>>>, payload: unknown, failed = false) =>
+      (await db.query<{ saved: boolean }>("select finish_synthetic_incident_ai_job($1,$2,'E-R1',$3,$4,$5,$6::jsonb,'FALLBACK',$7) as saved",
+        [city, exercise, job.lease_token, job.source_revision, job.desired_fingerprint, payload ? JSON.stringify(payload) : null, failed])).rows[0]!.saved;
+    const append = (id: string, state: string) => db.query("select append_synthetic_exercise_operation($1,$2,$3,$4,'status',$5)",
+      [city, BS_USER, exercise, id, `E-R1:${state}`]);
+
+    await db.exec("set role service_role");
+    let published!: string;
+    try {
+      await sync(0, "OPEN", "a");
+      const first = (await claim())!;
+      expect(first.desired_fingerprint).toBe("a");
+      expect(await dispatch(first)).toBe(true);
+      expect(await claim()).toBeNull();
+      const now = Date.now();
+      expect(await finish(first, { summary_he: "synthetic", exerciseAi: {
+        version: 1, exerciseId: exercise, eventId: "E-R1", eventFingerprint: "a", revision: 0, inputFingerprint: "validated-input",
+        humanReviewRequired: true, executionAllowed: false, status: "partial", generatedAt: new Date(now - 1000).toISOString(),
+        expiresAt: new Date(now + 60_000).toISOString(), recommendations: [{ candidateId: "verify" }],
+      } })).toBe(true);
+      published = (await db.query<{ latest_briefing_id: string }>("select latest_briefing_id from synthetic_incident_ai_jobs where exercise_id = $1", [exercise]))
+        .rows[0]!.latest_briefing_id;
+      const otherCity = (await db.query<{ id: string }>("select id from cities where id <> $1 limit 1", [city])).rows[0]!.id;
+      await expect(db.query(`insert into synthetic_incident_ai_jobs
+        (city_id, exercise_id, event_id, source_revision, source_as_of, incident_status, desired_fingerprint, desired_signal)
+        values ($1,$2,'E-R2',0,now(),'OPEN','other','{}'::jsonb)`, [otherCity, exercise])).rejects.toThrow(/foreign key constraint/);
+      const approve = (revision: number) => db.query("select confirm_synthetic_incident_ai_recommendation($1,$2,$3,'E-R1',$4,$5,'verify','a')",
+        [city, BS_USER, exercise, revision, published]);
+      await expect(approve(0)).resolves.toBeDefined();
+      await sync(0, "OPEN", "a");
+      await advanceCooldown();
+      expect(await claim()).toBeNull();
+      await db.query(`update briefings set payload = jsonb_set(payload, '{exerciseAi,expiresAt}', to_jsonb(now() - interval '1 second'))
+        where city_id = $1 and id = $2`, [city, published]);
+      await expect(approve(0)).rejects.toThrow(/EXERCISE_REVIEW_STALE/);
+      await db.query(`update briefings set payload = jsonb_set(payload, '{exerciseAi,expiresAt}', to_jsonb(now() + interval '15 minutes'))
+        where city_id = $1 and id = $2`, [city, published]);
+      await expect(approve(0)).resolves.toBeDefined();
+      await db.query(`update synthetic_incident_ai_jobs set completed_fingerprint = null
+        where city_id = $1 and exercise_id = $2 and event_id = 'E-R1' and source_revision = 0
+          and latest_briefing_id = $3 and desired_fingerprint = 'a' and completed_fingerprint = 'a' and lease_token is null`,
+      [city, exercise, published]);
+      await expect(approve(0)).rejects.toThrow(/EXERCISE_REVIEW_STALE/);
+      const second = (await claim())!;
+      expect(second.desired_fingerprint).toBe("a");
+      await append("8ed06929-617e-4d60-8cbd-5aaee3b617e1", "IN_TREATMENT");
+      await sync(1, "IN_TREATMENT", "c");
+      expect(await finish(second, { obsolete: true })).toBe(false);
+      expect(await claim()).toBeNull();
+      await expect(approve(1)).rejects.toThrow(/EXERCISE_REVIEW_STALE/);
+
+      await advanceCooldown();
+      const pending = (await claim())!;
+      expect(pending.desired_fingerprint).toBe("c");
+      expect(await finish(pending, null, true)).toBe(false);
+      const failure = (await db.query(
+        "select last_failed, failures, lease_token, run_after > now() as delayed from synthetic_incident_ai_jobs where exercise_id = $1", [exercise])).rows[0];
+      expect(failure).toMatchObject({ last_failed: true, failures: 1, lease_token: null, delayed: true });
+      expect(await claim()).toBeNull();
+      await advanceCooldown();
+      const retry = (await claim())!;
+      expect(retry.desired_fingerprint).toBe("c");
+      await db.query("update synthetic_incident_ai_jobs set lease_until = now() - interval '1 second' where exercise_id = $1", [exercise]);
+      expect(await dispatch(retry)).toBe(false);
+      await advanceCooldown();
+      const recovered = (await claim())!;
+      expect(recovered.lease_token).not.toBe(retry.lease_token);
+      expect(await dispatch(recovered)).toBe(true);
+      await append("8ed06929-617e-4d60-8cbd-5aaee3b617e2", "RESOLVED");
+      await sync(2, "RESOLVED", "d");
+      expect(await finish(recovered, { obsolete: true })).toBe(false);
+      await advanceCooldown();
+      expect(await claim()).toBeNull();
+    } finally {
+      await db.exec("reset role");
+    }
+    expect((await db.query("select id from briefings where id = $1", [published])).rows).toHaveLength(1);
+    expect((await db.query("select id from decisions where briefing_id = $1", [published])).rows).toHaveLength(1);
+    await expect(as(BS_USER, "select claim_synthetic_incident_ai_job()")).rejects.toThrow(/permission denied/);
+  });
 });
 
 describe("synthetic briefing human review", () => {
@@ -325,7 +426,7 @@ describe("atomic fusion on PostgreSQL", () => {
   const commit = async (write: FusionWrite, timestamp: string | null = write.at.toISOString()) => {
     const { rows } = await db.query<{ result: FusionCommit }>(`select commit_report_fusion($1, $2, $3, $4, $5, $6, $7, $8) as result`,
       [write.cityId, write.reportId, write.revision, write.decision.incidentId, write.decision.reasons,
-        JSON.stringify(write.conflicts.map((c) => ({ peer_id: c.peerId, claim_key: c.claimKey, description_he: c.descriptionHe }))), write.newRisk, timestamp]);
+        JSON.stringify(write.conflicts.map((c) => ({ peer_id: c.peerId, claim_key: c.claimKey, description_he: c.descriptionHe }))), null, timestamp]);
     return rows[0]!.result;
   };
   const store: FusionStore = {
@@ -574,5 +675,143 @@ describe("atomic resource approval on PostgreSQL", () => {
     await approve(home, pending, first, operator, null);
     expect((await db.query("select assigned_resource_id from tasks where id = $1", [pending])).rows).toEqual([{ assigned_resource_id: first }]);
     expect((await db.query("select id from timeline where ref_id = $1 and kind = 'TASK'", [pending])).rows).toHaveLength(1);
+  });
+});
+
+describe("regular incident AI queue", () => {
+  it("includes existing and new incidents, builds the six-engine context and manages a single reviewable result", async () => {
+    const cities = (await db.query<{ id: string }>("select id from cities order by city_code")).rows;
+    const city = cities[0]!.id;
+    const otherCity = cities[1]!.id;
+    const legacy = (await db.query<{ id: string }>(
+      "select id from incidents where city_id = $1 order by created_at limit 1", [city])).rows[0]!;
+    const priorIncident = (await db.query<{ id: string }>(
+      "insert into incidents(city_id,title_he,reported_ai_demo) values ($1,'Prior AI incident',true) returning id", [city])).rows[0]!.id;
+    const priorBriefing = (await db.query<{ id: string }>(`insert into briefings(city_id,payload,generated_by)
+      values ($1,$2,'AI') returning id`, [city, JSON.stringify({
+      exerciseAi: { version: 1, scenarioId: "SYN-REPORTED-DEMO-V1", eventId: priorIncident },
+    })])).rows[0]!.id;
+    await db.query("insert into decisions(city_id,briefing_id,option_id,decided_by) values ($1,$2,'prior',$3)", [city, priorBriefing, BS_USER]);
+    await db.query(`insert into reported_demo_ai_jobs(city_id,incident_id,source_as_of,source_token,desired_fingerprint,
+        latest_briefing_id,last_attempt_at,lease_token,lease_until,dispatched)
+      values ($1,$2,now(),'prior-source','prior-event',$3,now(),gen_random_uuid(),now()+interval '1 minute',true)`,
+    [city, priorIncident, priorBriefing]);
+    await expect(db.exec(migration("015_incident_ai.sql"))).rejects.toThrow(/previous AI jobs to finish/);
+    await db.exec("rollback");
+    expect((await db.query("select to_regclass('public.incident_ai_jobs') as queue")).rows[0]).toEqual({ queue: null });
+    await db.query("update reported_demo_ai_jobs set lease_until = now() - interval '1 second' where incident_id = $1", [priorIncident]);
+    await db.exec(migration("015_incident_ai.sql"));
+    expect((await db.query("select id from briefings where id = $1", [priorBriefing])).rows).toHaveLength(1);
+    expect((await db.query("select id from decisions where briefing_id = $1", [priorBriefing])).rows).toHaveLength(1);
+    const at = new Date();
+    const reportedAt = new Date(at.getTime() - 2 * 86_400_000).toISOString();
+    const add = async (status: string, related: string | null = null) =>
+      (await db.query<{ id: string }>(`insert into reports(city_id, source_channel, submitted_by, title_he, description_he,
+        domain, event_type, occurred_at, observed_at, reported_severity, reported_status, affected_asset_keys, related_incident_id)
+        values ($1,'MANUAL',$2,'PRIVATE_TITLE','PRIVATE_BODY','INFRASTRUCTURE','POWER',$3,$3,4,$4,array['power_grid'],$5) returning id`,
+      [city, BS_USER, reportedAt, status, related])).rows[0]!.id;
+    const store: FusionStore = {
+      snapshot: async (cityId, report, policy) => (await db.query<{ value: FusionSnapshot }>(
+        "select get_report_fusion_snapshot($1,$2,$3,$4) as value", [cityId, report, policy.maxStartMinutes, policy.receiptWindowMinutes])).rows[0]!.value,
+      commit: async ({ cityId, reportId, revision, decision, conflicts, at: ts }: FusionWrite) => (await db.query<{ value: FusionCommit }>(
+        "select commit_report_fusion($1,$2,$3,$4,$5,$6,null,$7) as value", [cityId, reportId, revision, decision.incidentId, decision.reasons,
+          JSON.stringify(conflicts.map((c) => ({ peer_id: c.peerId, claim_key: c.claimKey, description_he: c.descriptionHe }))), ts.toISOString()])).rows[0]!.value,
+    };
+    const raw = () => db.query<{ value: IncidentWorkflowSnapshot }>("select get_incident_ai_snapshot($1) as value", [city]);
+    const claim = async () => (await db.query<{ value: { lease_token: string; incident_id: string } | null }>(
+      "select claim_incident_ai_job() as value")).rows[0]!.value;
+    const regular = await runReportFusion(store, city, await add("ACTIVE"));
+    const id = regular!.incident.id;
+    expect(id).not.toBe(legacy.id);
+    await runReportFusion(store, city, await add("OPERATIONAL", id));
+    expect((await runReportFusion(store, city, await add("ACTIVE", priorIncident)))?.incident.id).toBe(priorIncident);
+    await db.query(`insert into tasks(city_id,incident_id,title_he,priority,origin,required_resource_types)
+      values ($1,$2,'PRIVATE_TASK','HIGH','MANUAL',array['POLICE_UNIT'])`, [city, id]);
+    await db.query(`insert into resources(city_id,name_he,type,available,assignment_capacity)
+      values ($1,'PRIVATE_RESOURCE','POLICE_UNIT',true,1)`, [city]);
+    const snapshot = (await raw()).rows[0]!.value;
+    const events = buildIncidentWorkflowAdvice(snapshot, city, new Date(at.getTime() + 1000));
+    expect(events.has(legacy.id)).toBe(true);
+    expect(snapshot.incidents.every((item) => item.city_id === city)).toBe(true);
+    const event = events.get(id)!;
+    expect(snapshot.reports.filter((item) => item.incident_id === id)).toHaveLength(2);
+    expect(event.context.openConflicts).toBe(1);
+    expect(event.criteria.temporal.score).not.toBeNull();
+    expect(event.criteria.cascade.reported.length).toBeGreaterThan(0);
+    expect(event.criteria.cascade.possible.length).toBeGreaterThan(0);
+    expect(event.risk.criteria).toHaveLength(5);
+    const input = event.decision();
+    expect(input.request.decision.synthetic).toBe(true);
+    expect(input.request.decision.candidates).not.toHaveLength(0);
+    expect(input.engine.allocation.ranked.find((item) => item.incidentId === event.id)?.proposals).toHaveLength(1);
+    const outbound = JSON.stringify(input.request);
+    for (const secret of [city, id, BS_USER, "PRIVATE_TITLE", "PRIVATE_BODY", "power_grid", "PRIVATE_TASK", "PRIVATE_RESOURCE"]) {
+      expect(outbound).not.toContain(secret);
+    }
+    if (process.env.CRISISMIND_TEST_PYTHON) {
+      const python = spawnSync(process.env.CRISISMIND_TEST_PYTHON,
+        ["-B", "-m", "ai_service.tests.test_service", "--contract-probe", "valid"],
+        { cwd: fileURLToPath(new URL("../../", import.meta.url)), input: outbound, encoding: "utf8",
+          env: { ...process.env, PYTHONUTF8: "1" }, timeout: 15_000 });
+      expect(python.status, python.stderr).toBe(0);
+      const decoded = JSON.parse(python.stdout);
+      expect(decoded.status).toBe(200);
+      expect(validateDecisionResponse(decoded.body, input).recommendations.length).toBeGreaterThan(0);
+    }
+
+    await db.exec("set role service_role");
+    try {
+      const sync = (targetCity: string, targetId: string) => db.query("select sync_incident_ai_job($1,$2,now(),$3,$4)",
+        [targetCity, targetId, snapshot.token, event.fingerprint]);
+      await expect(db.query("select claim_reported_demo_ai_job($1::uuid[])", [[city]])).rejects.toThrow(/permission denied/);
+      await expect(db.query("select claim_synthetic_incident_ai_job()")).rejects.toThrow(/permission denied/);
+      await sync(city, priorIncident);
+      expect((await db.query(`select latest_briefing_id, completed_fingerprint, run_after > now() as cooling_down
+        from incident_ai_jobs where incident_id = $1`, [priorIncident])).rows[0]).toEqual({
+        latest_briefing_id: priorBriefing, completed_fingerprint: null, cooling_down: true,
+      });
+      await sync(otherCity, id);
+      expect(await claim()).toBeNull();
+      await sync(city, id);
+      const job = (await claim())!;
+      expect(job.incident_id).toBe(id);
+      await db.query("update incident_ai_jobs set last_attempt_at = null, run_after = now() where incident_id = $1", [priorIncident]);
+      expect(await claim()).toBeNull();
+      await db.query("update incident_ai_jobs set run_after = now()+interval '2 minutes' where incident_id = $1", [priorIncident]);
+      const lease = [city, id, job.lease_token, snapshot.token, event.fingerprint];
+      expect((await db.query("select begin_incident_ai_dispatch($1,$2,$3,$4,$5) as ok", lease)).rows[0]).toEqual({ ok: true });
+      expect((await db.query("select begin_incident_ai_dispatch($1,$2,$3,$4,$5) as ok", lease)).rows[0]).toEqual({ ok: false });
+      const candidateId = input.request.decision.candidates[0]!.candidate_id;
+      const payload = { exerciseAi: { version: 1, scenarioId: input.request.decision.scenario_id, modelEventId: event.id,
+        eventId: id, eventFingerprint: event.fingerprint, inputFingerprint: input.inputFingerprint,
+        executionAllowed: false, humanReviewRequired: true, status: "partial", recommendations: [{ candidateId }],
+        generatedAt: at.toISOString(), expiresAt: new Date(at.getTime() + 60_000).toISOString() } };
+      expect((await db.query("select finish_incident_ai_job($1,$2,$3,$4,$5,$6,'AI',$7,false) as ok",
+        [...lease, JSON.stringify(payload), JSON.stringify(event.signal)])).rows[0]).toEqual({ ok: true });
+      const briefingId = (await db.query<{ latest_briefing_id: string }>("select latest_briefing_id from incident_ai_jobs where incident_id=$1", [id]))
+        .rows[0]!.latest_briefing_id;
+      const approve = () => db.query("select confirm_incident_ai_recommendation($1,$2,$3,$4,$5,$6,$7)",
+        [city, BS_USER, id, briefingId, candidateId, snapshot.token, event.fingerprint]);
+      await expect(db.query("select confirm_incident_ai_recommendation($1,$2,$3,$4,$5,$6,$7)",
+        [city, ASH_USER, id, briefingId, candidateId, snapshot.token, event.fingerprint])).rejects.toThrow(/EXERCISE_REVIEW_FORBIDDEN/);
+      await expect(approve()).resolves.toBeDefined();
+      await db.query("update reports set reported_severity = 5 where incident_id = $1", [id]);
+      const changed = (await raw()).rows[0]!.value;
+      const updated = buildIncidentWorkflowAdvice(changed, city, new Date(at.getTime() + 1000)).get(id)!;
+      expect(updated.fingerprint).not.toBe(event.fingerprint);
+      await expect(approve()).rejects.toThrow(/EXERCISE_REVIEW_STALE/);
+      await db.query("select sync_incident_ai_job($1,$2,now(),$3,$4)", [city, id, changed.token, updated.fingerprint]);
+      expect(await claim()).toBeNull();
+      await db.query("update incident_ai_jobs set last_attempt_at = now() - interval '61 seconds' where incident_id = $1", [id]);
+      expect((await claim())?.incident_id).toBe(id);
+      await db.query("update incidents set status = 'RESOLVED' where id = $1", [id]);
+      await expect(approve()).rejects.toThrow(/EXERCISE_REVIEW_STALE/);
+      expect(await claim()).toBeNull();
+    } finally {
+      await db.exec("reset role");
+    }
+    await expect(as(BS_USER, "select * from public.incident_ai_jobs")).rejects.toThrow(/permission denied/);
+    await expect(as(ASH_USER, `select id from public.incidents where id = '${id}'`)).resolves.toEqual([]);
+    await expect(as(ASH_USER, `select get_incident_ai_snapshot('${city}')`)).rejects.toThrow(/permission denied/);
   });
 });

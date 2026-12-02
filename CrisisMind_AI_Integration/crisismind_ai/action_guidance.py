@@ -30,15 +30,24 @@ class EvidencePolicy:
 VERIFY = EvidencePolicy((
     ("C-73120f56cb4f16e6", "Assessing the information received, using proven criteria, will establish its quality and suitability for the task in hand."),
     ("C-73120f56cb4f16e6", "Accuracy: How well does the information reflect the underlying reality?"),
+    ("C-73120f56cb4f16e6", "Relevance: In the current situation, how well does the information meet the needs of the end user?"),
     ("C-878ee0968e76d198", "Credibility: Is the information supported or contradicted by other information?"),
+    ("C-878ee0968e76d198", "Timeliness: How current is the information?"),
+    ("C-878ee0968e76d198", "Source reliability: Does previous experience of this source indicate the likely quality of the information?"),
     ("C-878ee0968e76d198", "take steps to update, reconcile and check the information, or to seek further information,"),
 ), "נדרשת הנחיה מקצועית מתאימה לאימות המידע.")
 COORDINATE = EvidencePolicy((
     ("C-878ee0968e76d198", "The behaviour of individuals and teams, and the effectiveness of interaction, will either enable or impede them in developing shared situational awareness."),
     ("C-878ee0968e76d198", "Freely share what they know"),
+    ("C-878ee0968e76d198", "Make uncertainties and assumptions absolutely clear"),
+    ("C-878ee0968e76d198", "Are critical and rigorous"),
+    ("C-b9061a9037f95800", "Any commonly understood, effective system can be described as a common information sharing platform."),
 ), "נדרשת הנחיה מקצועית מתאימה לתיאום המידע.")
 REVIEW = EvidencePolicy((
     ("C-8bd1354304aca78d", "Feasibility Can it be done with the available resources?"),
+    ("C-8bd1354304aca78d", "Suitability Does it fit with the strategic direction?"),
+    ("C-8bd1354304aca78d", "Acceptability Is it legal, morally defensible and justifiable?"),
+    ("C-7d2c47bc3a9de5f5", "Contingency arrangements should be put in place to address reasonably foreseeable events that may occur as a result of action taken or not taken."),
 ), ALLOCATION_REVIEW_GAP, ALLOCATION_REVIEW_RATIONALE)
 
 

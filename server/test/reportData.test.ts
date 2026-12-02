@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Incident } from "@ccc/shared";
+import type { Incident, IncidentRiskResult } from "@ccc/shared";
 import { handlingMs, incidentsInRange, rangeFromDates, summarizeIncidents, toYmd } from "../../client/src/features/status/utils/reportData.ts";
 
 // Local-time helpers: the report works in the browser's local day.
@@ -48,18 +48,21 @@ describe("summarizeIncidents", () => {
   it("counts severity levels and statuses, and averages handling time of closed incidents", () => {
     const at = (h: number) => new Date(local(2026, 12, 2, h)).toISOString();
     const list = [
-      inc({ risk_score: 90, status: "OPEN" }),
-      inc({ risk_score: 65, status: "IN_TREATMENT" }),
-      inc({ risk_score: 30, status: "RESOLVED", created_at: at(8), resolved_at: at(9) }),
-      inc({ risk_score: null, status: "RESOLVED", created_at: at(8), resolved_at: at(11) }),
+      inc({ status: "OPEN" }),
+      inc({ status: "IN_TREATMENT" }),
+      inc({ status: "RESOLVED", created_at: at(8), resolved_at: at(9) }),
+      inc({ status: "RESOLVED", created_at: at(8), resolved_at: at(11) }),
       inc({ status: "CONTAINED" }),
     ];
-    const s = summarizeIncidents(list);
+    // Levels come from the city risk assessment; the 4th incident has no assessment and counts in neither.
+    const bands = ["critical", "high", "low", null] as const;
+    const risks = new Map(bands.map((band, n) => [list[n]!.id, { band } as IncidentRiskResult]));
+    const s = summarizeIncidents(list, risks);
     // The old CONTAINED state is no longer shown: it counts as בטיפול.
     expect(s).toMatchObject({ total: 5, critical: 1, high: 1, byStatus: { OPEN: 1, IN_TREATMENT: 2, RESOLVED: 2 } });
     expect(s.byStatus).not.toHaveProperty("CONTAINED");
     expect(s.averageHandlingMs).toBe(2 * 3600_000);
-    expect(summarizeIncidents([]).averageHandlingMs).toBeNull();
+    expect(summarizeIncidents([], new Map()).averageHandlingMs).toBeNull();
   });
 
   it("handling time exists only for closed incidents", () => {

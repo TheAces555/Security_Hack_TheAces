@@ -20,7 +20,6 @@ export interface FusionWrite {
   revision: number;
   decision: FusionDecision;
   conflicts: DetectedConflict[];
-  newRisk: number | null;
   at: Date;
 }
 
@@ -46,7 +45,8 @@ export const fusionStore: FusionStore = {
       p_target: input.decision.incidentId,
       p_reasons: input.decision.reasons,
       p_conflicts: input.conflicts.map((c) => ({ peer_id: c.peerId, claim_key: c.claimKey, description_he: c.descriptionHe })),
-      p_new_risk: input.newRisk,
+      // The deployed RPC still accepts this field. Live risk is evaluated by MCDM.
+      p_new_risk: null,
       p_ts: input.at.toISOString(),
     }), "report fusion: commit") as FusionCommit;
   },

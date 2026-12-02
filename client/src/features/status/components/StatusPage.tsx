@@ -35,7 +35,7 @@ export function StatusPage() {
 
 function StatusScreen() {
   const data = useStatusData();
-  const { incidents, serviceNodes, reports } = useCityStore();
+  const { incidents, serviceNodes, reports, riskByIncident } = useCityStore();
   const now = useNow(RELATIVE_TIME_REFRESH_MS);
   const toast = useToast();
   const openIncident = useOpenIncident();
@@ -189,6 +189,7 @@ function StatusScreen() {
           incidents={incidents}
           reports={reports}
           serviceNodes={serviceNodes}
+          risks={riskByIncident}
           onDone={() => setPrinting(null)}
         />
       )}

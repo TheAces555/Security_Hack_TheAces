@@ -15,7 +15,7 @@ export interface CrisisEvent {
   title: string;
   category: string;
   severity: Severity;
-  emergencyLevel?: EmergencyLevel; // drives the "דרגה 4" badge
+  riskRank: number | null;
   status: EventStatus;
   deptCode: string | null; // not in the shared model yet; always null
   teamName?: string; // "SOC עירוני – משמרת א׳"
@@ -50,6 +50,7 @@ export interface NewEventInput {
   impactValue: string;
   impactUnit: ReportImpactUnit | '';
   impactBasis?: string;
+  impactBasisTotal?: string;
   /** Stable while retrying the same submission from the open form. */
   externalReportId?: string;
   description?: string;
@@ -61,7 +62,7 @@ export interface NewEventInput {
 
 
 
-/** Per-city panels (stat cards, AI insights), derived from the city store. */
+/** Per-city panels derived from the city store. */
 export interface StatusOverview {
   cityCode: string;
   opsRoomActiveCount: number;
@@ -70,12 +71,5 @@ export interface StatusOverview {
   responseTime: { averageMs: number; count: number } | null;
   /** Share of the open incidents' damage per service; percents sum to 100. count = open incidents hitting it. */
   sectorLoad: Array<{ id: string; label: string; count: number; percent: number }>;
-  /** From the latest briefing (Team C). null until one exists. */
-  aiInsights: {
-    updatedAt: string; // ISO
-    riskAssessment: { text: string; percent: number } | null;
-    relatedEvents: string;
-    recommendedPriority: string | null;
-  } | null;
 }
 

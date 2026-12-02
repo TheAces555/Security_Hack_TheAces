@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import { REPORTED_SEVERITY_HE, RISK_LEVEL_HE, type CityRiskAssessment, type IncidentRiskResult, type RiskCriterion } from "@ccc/shared";
 import { incidentPath } from "../../app/nav.ts";
-import { useCityStore } from "../../app/store.ts";
-import { Button, EmptyState, Panel } from "../../app/ui.tsx";
-import { api } from "../../lib/api.ts";
+import { refreshCityRisk, useCityStore } from "../../app/store.ts";
+import { Button, EmptyState, Panel, formatRiskValue } from "../../app/ui.tsx";
 import { formatTime, Num } from "../../lib/format.tsx";
+import { CascadeImpactGroups, cascadeServices } from "./CascadeImpactGroups.tsx";
 
 const criterionLabels: Record<RiskCriterion, string> = {
   criticality: "חיוניות השירותים", extent: "היקף הפגיעה", urgency: "דחיפות", time: "תרומת הזמן", cascade: "השפעות שרשרת",
@@ -13,61 +13,42 @@ const criterionLabels: Record<RiskCriterion, string> = {
 const assessmentLabels: Record<IncidentRiskResult["assessment"], string> = {
   complete: "ציון מלא", partial: "אומדן חלקי", insufficient: "נדרשת הערכה נוספת",
 };
-const number = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
-const show = (value: number | null) => value === null ? "—" : number.format(value);
+const show = (value: number | null) => value === null ? "—" : formatRiskValue(value);
 
-export function RiskPriorityPanel({ cityId }: { cityId: string }) {
-  const incidents = useCityStore((s) => s.incidents);
-  const reports = useCityStore((s) => s.reports);
+export function RiskPriorityPanel() {
   const serviceNodes = useCityStore((s) => s.serviceNodes);
-  const timeline = useCityStore((s) => s.timeline);
-  const names = useMemo(() => new Map(serviceNodes.map((node) => [node.key, node.name_he])), [serviceNodes]);
-  const [data, setData] = useState<CityRiskAssessment | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
+  const services = useMemo(() => cascadeServices(serviceNodes), [serviceNodes]);
+  const data = useCityStore((s) => s.risk);
+  const error = useCityStore((s) => s.riskError);
+  const criteria = useCityStore((s) => s.criteriaByIncident);
+  return <RiskAssessmentPanel data={data} error={error} refresh={refreshCityRisk} incidentPathFor={incidentPath} details={(id) => {
+    const cascade = criteria.get(id)?.cascade;
+    return cascade && <CascadeImpactGroups cascade={cascade} services={services} />;
+  }} />;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    let pending = false;
-    const load = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const result = await api.get<CityRiskAssessment>("/assessment/summary");
-        if (!cancelled) {
-          setData(result);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "טעינת דירוג הסיכון נכשלה");
-      } finally {
-        pending = false;
-      }
-    };
-    const initial = window.setTimeout(load, 150);
-    const timer = window.setInterval(load, 30_000);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(initial);
-      window.clearInterval(timer);
-    };
-  }, [cityId, incidents, reports, serviceNodes, timeline, refresh]);
-
+export function RiskAssessmentPanel({ data, error, refresh, incidentPathFor, details }: {
+  data: CityRiskAssessment | null;
+  error?: string | null;
+  refresh?: () => void;
+  incidentPathFor?: (id: string) => string;
+  details?: (incidentId: string) => ReactNode;
+}) {
   return (
     <Panel title="דירוג סיכון מחושב" action={
       <div className="flex flex-wrap items-center gap-2">
         {data && <span className="text-xs text-ink-3">חושב ב־<Num>{formatTime(data.asOf)}</Num></span>}
-        <Button variant="quiet" onClick={() => setRefresh((value) => value + 1)}>חישוב מחדש</Button>
+        {refresh && <Button variant="quiet" onClick={refresh}>חישוב מחדש</Button>}
       </div>
     }>
       {error && <p role="status" className="border-b border-line px-4 py-2 text-sm text-risk-high">{error}</p>}
       {!data && !error && <EmptyState>מחשב את דירוג הסיכון…</EmptyState>}
       {data && <>
-        {data.active.length ? <RiskList incidents={data.active} names={names} /> : <EmptyState>אין אירועים פעילים בעיר</EmptyState>}
+        {data.active.length ? <RiskList incidents={data.active} incidentPathFor={incidentPathFor} details={details} /> : <EmptyState>אין אירועים פעילים בתמונת המצב</EmptyState>}
         {data.closed.length > 0 && (
           <details className="border-t border-line">
             <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">אירועים סגורים <Num>({data.closed.length})</Num></summary>
-            <RiskList incidents={data.closed} names={names} />
+            <RiskList incidents={data.closed} incidentPathFor={incidentPathFor} details={details} />
           </details>
         )}
         {data.active.length > 0 && <Sensitivity data={data} />}
@@ -76,7 +57,11 @@ export function RiskPriorityPanel({ cityId }: { cityId: string }) {
   );
 }
 
-function RiskList({ incidents, names }: { incidents: readonly IncidentRiskResult[]; names: ReadonlyMap<string, string> }) {
+function RiskList({ incidents, incidentPathFor, details }: {
+  incidents: readonly IncidentRiskResult[];
+  incidentPathFor?: (id: string) => string;
+  details?: (incidentId: string) => ReactNode;
+}) {
   return (
     <ol className="divide-y divide-line">
       {incidents.map((incident) => (
@@ -88,60 +73,64 @@ function RiskList({ incidents, names }: { incidents: readonly IncidentRiskResult
                   {incident.rank !== null && <Num className="me-2 text-ink-3">{incident.rank}.</Num>}
                   {incident.titleHe}
                 </span>
-                <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-3">
-                  <span className={incident.assessment === "complete" ? "font-medium text-ink" : "font-medium text-brown-ink"}>{assessmentLabels[incident.assessment]}</span>
-                  {incident.estimate !== null && <Num className="text-base font-semibold text-ink">{show(incident.estimate)}</Num>}
-                  {incident.band && <span>{RISK_LEVEL_HE[incident.band]}</span>}
-                  <span>כיסוי <Num>{incident.coveragePercent}%</Num></span>
-                  {incident.assessment !== "complete" && <span>טווח <Num>{show(incident.range.min)}–{show(incident.range.max)}</Num></span>}
-                </span>
+                <RiskSummary incident={incident} />
               </span>
             </summary>
             <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                 <span>חומרה מדווחת מרבית · {incident.reportedSeverity === null ? "לא ידועה" : REPORTED_SEVERITY_HE[incident.reportedSeverity]}</span>
-                <Link to={incidentPath(incident.incidentId)} className="font-semibold text-ink underline-offset-4 hover:underline">פתיחת האירוע</Link>
+                {incidentPathFor && <Link to={incidentPathFor(incident.incidentId)} className="font-semibold text-ink underline-offset-4 hover:underline">פתיחת האירוע</Link>}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-xs sm:min-w-[34rem]">
-                  <thead className="bg-sunken text-ink-2">
-                    <tr>
-                      <th scope="col" className="p-2 text-start">קריטריון</th>
-                      <th scope="col" className="p-2 text-start">ערך</th>
-                      <th scope="col" className="p-2 text-start">משקל</th>
-                      <th scope="col" className="p-2 text-start">תרומה {incident.assessment === "complete" ? "לציון" : "לאומדן"}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {incident.criteria.map((criterion) => (
-                      <tr key={criterion.key}>
-                        <th scope="row" className="p-2 text-start font-medium text-ink">
-                          {criterionLabels[criterion.key]}
-                          <span className="mt-0.5 block font-normal text-ink-3">{criterion.explanationHe}</span>
-                        </th>
-                        <td className="p-2"><Num>{show(criterion.value)}</Num></td>
-                        <td className="p-2"><Num>{criterion.weightPercent}%</Num></td>
-                        <td className="p-2"><Num>{show(criterion.estimatePoints)}</Num></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <dl className="grid gap-2 text-xs text-ink-2 sm:grid-cols-3">
-                {([["מאומתים", incident.impacts.verified], ["מדווחים", incident.impacts.reported], ["השפעה אפשרית", incident.impacts.possible]] as const)
-                  .filter(([, keys]) => keys.length).map(([label, keys]) => (
-                    <div key={label} className="rounded-md bg-sunken px-2.5 py-2">
-                      <dt className="font-semibold text-ink">{label}</dt>
-                      <dd className="mt-0.5">{keys.map((key) => names.get(key) ?? key).join(", ")}</dd>
-                    </div>
-                  ))}
-              </dl>
+              <RiskCriteriaTable incident={incident} />
+              {details?.(incident.incidentId)}
             </div>
           </details>
         </li>
       ))}
     </ol>
   );
+}
+
+export function RiskSummary({ incident }: { incident: IncidentRiskResult }) {
+  return <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-ink-3">
+    <span className={incident.assessment === "complete" ? "font-medium text-ink" : "font-medium text-brown-ink"}>{assessmentLabels[incident.assessment]}</span>
+    {incident.score !== null && <Num className="text-base font-semibold text-ink">{show(incident.score)}</Num>}
+    {incident.score === null && incident.estimate !== null && <span>אומדן ראשוני <Num>{show(incident.estimate)}</Num></span>}
+    {incident.band && <span>{RISK_LEVEL_HE[incident.band]}</span>}
+    <span>כיסוי <Num>{incident.coveragePercent}%</Num></span>
+    {incident.assessment !== "complete" && <span>טווח <Num>{show(incident.range.min)}–{show(incident.range.max)}</Num></span>}
+  </span>;
+}
+
+export function RiskCriteriaTable({ incident }: { incident: IncidentRiskResult }) {
+  const partial = incident.assessment !== "complete";
+  return <div className="overflow-x-auto">
+    <table className="w-full text-start text-xs sm:min-w-[31rem]">
+      <thead className="bg-sunken text-ink-2">
+        <tr>
+          <th scope="col" className="p-1 sm:p-2 text-start">קריטריון</th>
+          <th scope="col" className="p-1 sm:p-2 text-start">ערך</th>
+          <th scope="col" className="p-1 sm:p-2 text-start">משקל</th>
+          <th scope="col" className="p-1 sm:p-2 text-start">נקודות לפי המשקל</th>
+          {partial && <th scope="col" className="p-1 sm:p-2 text-start">נקודות באומדן</th>}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-line">
+        {incident.criteria.map((criterion) => (
+          <tr key={criterion.key}>
+            <th scope="row" className="p-1 sm:p-2 text-start font-medium text-ink">
+              {criterionLabels[criterion.key]}
+              <span className="mt-0.5 block font-normal text-ink-3">{criterion.explanationHe}</span>
+            </th>
+            <td className="p-1 sm:p-2"><Num>{show(criterion.value)}</Num></td>
+            <td className="p-1 sm:p-2"><Num>{criterion.weightPercent}%</Num></td>
+            <td className="p-1 sm:p-2"><Num>{show(criterion.weightedPoints)}</Num></td>
+            {partial && <td className="p-1 sm:p-2"><Num>{show(criterion.estimatePoints)}</Num></td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>;
 }
 
 function Sensitivity({ data }: { data: CityRiskAssessment }) {

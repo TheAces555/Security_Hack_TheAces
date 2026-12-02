@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { LogOut } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet } from "react-router";
-import { ROLE_HE, riskLevel } from "@ccc/shared";
+import { ROLE_HE } from "@ccc/shared";
 import { CriticalAlertDialog } from "../features/status/notifications/CriticalAlertDialog.tsx";
 import { LiveBanners } from "../features/status/notifications/LiveBanners.tsx";
 import { Num, formatTime } from "../lib/format.tsx";
@@ -10,6 +10,7 @@ import { useAuth } from "./auth.ts";
 import { useCityStore } from "./store.ts";
 import { ToastContainer } from "./toast.tsx";
 import { useCityRealtime } from "./useCityRealtime.ts";
+import { useCityRisk } from "./useCityRisk.ts";
 
 const CITY_NAV = [
   { to: "/status", label: "סטטוס אירועים" },
@@ -38,8 +39,7 @@ function CityStatusPill() {
   const incidents = useCityStore((s) => s.incidents);
   const status = useCityStore((s) => s.status);
   const active = useMemo(() => incidents.filter((i) => i.status !== "RESOLVED"), [incidents]);
-  const scores = active.flatMap((i) => i.risk_score === null ? [] : [i.risk_score]);
-  const top = scores.length ? Math.max(...scores) : null;
+  const level = useCityStore((s) => s.risk?.active[0]?.band);
   const open = active.length;
 
   if (status === "loading" || status === "idle") return <span className="text-xs text-ink-3">טוען נתונים…</span>;
@@ -51,7 +51,6 @@ function CityStatusPill() {
       </span>
     );
 
-  const level = riskLevel(top);
   const label = open === 0 ? "שגרה" : level === "critical" ? "חירום" : level === "high" ? "כוננות גבוהה" : "אירועים פעילים";
   return (
     <span
@@ -77,6 +76,7 @@ export function Shell() {
   const signOut = useAuth((s) => s.signOut);
   const city = me?.city ?? null;
   useCityRealtime(city);
+  useCityRisk(city?.id);
   const isAgency = me?.profile.role === "agency_user";
   const isAdmin = me?.profile.role === "admin";
   const nav = isAdmin
@@ -154,7 +154,7 @@ export function Shell() {
 }
 
 function CityErrorBanner() {
-  const error = useCityStore((s) => s.error);
+  const error = useCityStore((s) => s.error ?? (s.riskError && `עדכון הערכת סיכון נכשל: ${s.riskError}`));
   if (!error) return null;
   return (
     <div role="alert" className="border-b border-status-down/20 bg-surface px-5 py-2 text-sm text-status-down">

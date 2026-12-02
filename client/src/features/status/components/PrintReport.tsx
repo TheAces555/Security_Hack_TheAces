@@ -6,12 +6,14 @@ import {
   REPEAT_MIN_REPORTS,
   REPEAT_WINDOW_MS,
   RISK_LEVEL_HE,
+  directRiskServiceKeys,
   findRepeatingTrends,
-  riskLevel,
   type Incident,
+  type IncidentRiskResult,
   type Report,
   type ServiceNode,
 } from '@ccc/shared';
+import { formatRiskValue } from '../../../app/ui';
 import { Num, formatDateTime } from '../../../lib/format';
 import { formatDuration } from '../utils/summary';
 import { handlingMs, incidentsInRange, summarizeIncidents, toYmd, type ReportRange } from '../utils/reportData';
@@ -24,6 +26,8 @@ interface Props {
   incidents: Incident[];
   reports: Report[];
   serviceNodes: ServiceNode[];
+  /** The city risk assessment: risk level, score and affected services, as on screen. */
+  risks: ReadonlyMap<string, IncidentRiskResult>;
   /** Called once the print window closes (saved, printed or cancelled). */
   onDone: () => void;
 }
@@ -38,7 +42,7 @@ const full = (ms: number) => fullDateTime.format(new Date(ms));
  * Renders the report into a print-only layer on <body> and opens the browser's print window, where the
  * user picks "Save as PDF". status.css hides the app while printing and hides this layer on screen.
  */
-export function PrintReport({ kind, range, city, incidents, reports, serviceNodes, onDone }: Props) {
+export function PrintReport({ kind, range, city, incidents, reports, serviceNodes, risks, onDone }: Props) {
   useEffect(() => {
     // The saved PDF is named after the document title.
     const previous = document.title;
@@ -89,7 +93,7 @@ export function PrintReport({ kind, range, city, incidents, reports, serviceNode
         </dl>
       </header>
       {kind === 'events' ? (
-        <EventsReport range={range} incidents={incidents} serviceNodes={serviceNodes} />
+        <EventsReport range={range} incidents={incidents} serviceNodes={serviceNodes} risks={risks} />
       ) : (
         <TrendsReport range={range} reports={reports} />
       )}
@@ -98,9 +102,9 @@ export function PrintReport({ kind, range, city, incidents, reports, serviceNode
   );
 }
 
-function EventsReport({ range, incidents, serviceNodes }: { range: ReportRange; incidents: Incident[]; serviceNodes: ServiceNode[] }) {
+function EventsReport({ range, incidents, serviceNodes, risks }: { range: ReportRange; incidents: Incident[]; serviceNodes: ServiceNode[]; risks: ReadonlyMap<string, IncidentRiskResult> }) {
   const list = useMemo(() => incidentsInRange(incidents, range.from, range.to), [incidents, range]);
-  const summary = summarizeIncidents(list);
+  const summary = summarizeIncidents(list, risks);
   const serviceName = new Map(serviceNodes.map((n) => [n.key, n.name_he]));
 
   return (
@@ -136,7 +140,9 @@ function EventsReport({ range, incidents, serviceNodes }: { range: ReportRange; 
           <tbody>
             {list.map((i, n) => {
               const ms = handlingMs(i);
-              const level = riskLevel(i.risk_score);
+              const risk = risks.get(i.id);
+              const level = risk?.band ?? 'unknown';
+              const services = directRiskServiceKeys(risk);
               return (
                 <tr key={i.id}>
                   <td className="pr-num">
@@ -144,7 +150,7 @@ function EventsReport({ range, incidents, serviceNodes }: { range: ReportRange; 
                   </td>
                   <td className="pr-title">{i.title_he}</td>
                   <td className={`pr-nowrap pr-risk-${level}`}>
-                    {i.risk_score === null ? 'לא ידוע' : <><Num>{i.risk_score}</Num> · {RISK_LEVEL_HE[level]}</>}
+                    {risk?.score == null || level === 'unknown' ? 'לא ידוע' : <><Num>{formatRiskValue(risk.score)}</Num> · {RISK_LEVEL_HE[level]}</>}
                   </td>
                   <td className="pr-nowrap">{INCIDENT_STATUS_HE[i.status]}</td>
                   <td className="pr-nowrap">
@@ -161,7 +167,7 @@ function EventsReport({ range, incidents, serviceNodes }: { range: ReportRange; 
                       </>
                     )}
                   </td>
-                  <td>{i.affected_service_keys.length ? i.affected_service_keys.map((k) => serviceName.get(k) ?? k).join(', ') : '—'}</td>
+                  <td>{services.length ? services.map((k) => serviceName.get(k) ?? k).join(', ') : '—'}</td>
                 </tr>
               );
             })}

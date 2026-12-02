@@ -2,10 +2,10 @@
 // to this screen's view types. No I/O here.
 import {
   reportCategory,
-  riskLevel,
-  type Briefing,
+  directRiskServiceKeys,
   type City,
   type Incident,
+  type IncidentRiskResult,
   type IncidentStatus,
   type Report,
   type Resource,
@@ -54,6 +54,9 @@ export function toReportPayload(v: Omit<NewEventInput, 'cityCode'>): StructuredR
     reportedSource: v.reportedSource || null,
     verificationLevel: v.verificationLevel || null,
     impact: { value: v.impactValue.trim() ? Number(v.impactValue) : null, unit: v.impactUnit || null, basis: v.impactBasis?.trim() || null },
+    ...(v.impactUnit && v.impactUnit !== 'PERCENT' && v.impactBasisTotal?.trim() ? {
+      claims: { 'impact.basis_total': Number(v.impactBasisTotal) },
+    } : {}),
   };
 }
 
@@ -67,6 +70,7 @@ export function toEvent(
   nodeName: Map<string, string>,
   teamByIncident: Map<string, string>,
   contradictedIncidentIds: ReadonlySet<string>,
+  risk: IncidentRiskResult | undefined,
 ): CrisisEvent {
   const reports = reportsByIncident.get(i.id) ?? [];
   const first = reports[reports.length - 1]; // oldest report opened the incident
@@ -76,13 +80,13 @@ export function toEvent(
     cityCode: city.city_code,
     title: i.title_he,
     category: reportCategory(first, i.domains),
-    severity: riskLevel(i.risk_score),
-    emergencyLevel: i.risk_score !== null && i.risk_score >= 90 ? 4 : undefined,
+    severity: risk?.band ?? 'unknown',
+    riskRank: risk?.rank ?? null,
     status: STATUS_FROM_DB[i.status],
     deptCode: null,
     teamName: teamByIncident.get(i.id),
     location: first?.area_name ?? '',
-    affectedServices: i.affected_service_keys.map((k) => nodeName.get(k) ?? k),
+    affectedServices: directRiskServiceKeys(risk).map((k) => nodeName.get(k) ?? k),
     description: first?.description_he || undefined,
     createdAt: i.created_at,
     resolvedAt: i.resolved_at ?? null,
@@ -115,12 +119,12 @@ export function teamsByIncident(tasks: Task[], resources: Resource[]): Map<strin
  * How the damage of the open incidents splits across services. Every (incident, affected service) pair is one hit,
  * so an incident that hurts water and internet gives each 50%. Percentages use largest remainders so they sum to 100.
  */
-export function damageShare(incidents: Incident[], nodes: ServiceNode[]): StatusOverview['sectorLoad'] {
+export function damageShare(incidents: Incident[], nodes: ServiceNode[], risks: ReadonlyMap<string, IncidentRiskResult>): StatusOverview['sectorLoad'] {
   const nameOf = new Map(nodes.map((n) => [n.key, n.name_he]));
   const hits = new Map<string, number>();
   for (const i of incidents) {
     if (i.status === 'RESOLVED') continue;
-    for (const key of new Set(i.affected_service_keys)) hits.set(key, (hits.get(key) ?? 0) + 1);
+    for (const key of directRiskServiceKeys(risks.get(i.id))) hits.set(key, (hits.get(key) ?? 0) + 1);
   }
   const total = [...hits.values()].reduce((a, b) => a + b, 0);
   if (total === 0) return [];
@@ -143,34 +147,14 @@ export function toOverview(
   city: City,
   incidents: Incident[],
   nodes: ServiceNode[],
-  briefings: Briefing[],
+  risks: ReadonlyMap<string, IncidentRiskResult>,
   responseTime: StatusOverview['responseTime'],
 ): StatusOverview {
-  const impacted = damageShare(incidents, nodes);
-
-  const latest = briefings.filter((briefing) => !briefing.payload.exerciseAi).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  // "What happens next": the nearest prediction of the riskiest open incident (Team C fills these).
-  const top = incidents.filter((i) => i.status !== 'RESOLVED').sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1))[0];
-  const prediction = [...(top?.predicted_impacts ?? [])].sort((a, b) => a.in_minutes - b.in_minutes)[0];
-
   return {
     cityCode: city.city_code,
     opsRoomActiveCount: incidents.filter((i) => i.status !== 'RESOLVED').length,
     systemUptimePercent: nodes.length ? Math.round((nodes.filter((n) => n.status === 'OK').length / nodes.length) * 100) : 100,
     responseTime,
-    sectorLoad: impacted,
-    aiInsights: latest
-      ? {
-          updatedAt: latest.created_at,
-          riskAssessment: prediction
-            ? {
-                text: `בעוד ${prediction.in_minutes} דקות: ${prediction.text_he} (סבירות {percent})`,
-                percent: Math.round(prediction.likelihood * 100),
-              }
-            : null,
-          relatedEvents: latest.payload.facts?.[0]?.text_he ?? latest.payload.summary_he,
-          recommendedPriority: latest.payload.options?.[0]?.title_he ?? null,
-        }
-      : null,
+    sectorLoad: damageShare(incidents, nodes, risks),
   };
 }

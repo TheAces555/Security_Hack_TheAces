@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Briefing, City, Contradiction, Incident, RealtimeRowMap, RealtimeTable, Report, Resource, ServiceNode, Task, TimelineEntry } from "@ccc/shared";
+import type { Briefing, City, CityRiskEvaluation, Contradiction, Incident, IncidentCriteriaResponse, IncidentRiskResult, RealtimeRowMap, RealtimeTable, Report, Resource, ServiceNode, Task, TimelineEntry } from "@ccc/shared";
 
 /** Store key for each realtime table. */
 export const TABLE_KEY = {
@@ -32,6 +32,11 @@ interface CityStore extends CityData {
   /** Simulated city clock offset: cityNow = Date.now() + clockOffsetMs (speed handled by polling). */
   clockOffsetMs: number;
   clockSimulated: boolean;
+  risk: CityRiskEvaluation | null;
+  riskByIncident: ReadonlyMap<string, IncidentRiskResult>;
+  criteriaByIncident: ReadonlyMap<string, IncidentCriteriaResponse>;
+  riskError: string | null;
+  riskRefresh: number;
   reset: () => void;
   setAll: (city: City, data: CityData) => void;
   upsertRow: <T extends RealtimeTable>(table: T, row: RealtimeRowMap[T]) => void;
@@ -39,6 +44,9 @@ interface CityStore extends CityData {
 }
 
 const empty: CityData = { reports: [], incidents: [], tasks: [], timeline: [], serviceNodes: [], contradictions: [], resources: [], briefings: [] };
+export const emptyRisk: Pick<CityStore, "risk" | "riskByIncident" | "criteriaByIncident" | "riskError"> = {
+  risk: null, riskByIncident: new Map(), criteriaByIncident: new Map(), riskError: null,
+};
 
 /**
  * The single source of city data for every screen. Filled by useCityRealtime(); teams only read.
@@ -46,12 +54,14 @@ const empty: CityData = { reports: [], incidents: [], tasks: [], timeline: [], s
  */
 export const useCityStore = create<CityStore>()((set) => ({
   ...empty,
+  ...emptyRisk,
   city: null,
   status: "idle",
   error: null,
   clockOffsetMs: 0,
   clockSimulated: false,
-  reset: () => set({ ...empty, city: null, status: "idle", error: null }),
+  riskRefresh: 0,
+  reset: () => set({ ...empty, ...emptyRisk, city: null, status: "idle", error: null }),
   setAll: (city, data) => set({ city, ...data, status: "live", error: null }),
   upsertRow: (table, row) =>
     set((s) => {
@@ -70,3 +80,5 @@ export const useCityStore = create<CityStore>()((set) => ({
 
 /** Current city time, honouring the simulated clock. */
 export const cityNow = () => new Date(Date.now() + useCityStore.getState().clockOffsetMs);
+
+export const refreshCityRisk = () => useCityStore.setState((state) => ({ riskRefresh: state.riskRefresh + 1 }));

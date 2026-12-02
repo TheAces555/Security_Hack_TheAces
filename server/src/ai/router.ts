@@ -2,80 +2,55 @@ import { Router } from "express";
 import { z } from "zod";
 import type { ExerciseBriefingResponse } from "@ccc/shared";
 import { requireCityUser, requireRole } from "../core/auth.ts";
-import { asyncRoute, forbidden, validate } from "../core/errors.ts";
+import { asyncRoute, HttpError, validate } from "../core/errors.ts";
 import { cityRateLimit } from "../core/rateLimit.ts";
-import { approveExerciseRecommendation, generateExerciseBriefing, getLatestExerciseBriefing } from "./briefingStore.ts";
-import { getPythonServiceSettings } from "./pythonClient.ts";
-import { AiResponseValidationError } from "./responseErrors.ts";
-import { exerciseOperationSchema } from "./dynamicExercise.ts";
-import { applyExerciseOperation, approveDynamicBriefing, createDynamicExercise, generateDynamicBriefing,
-  listDynamicExercises, loadExerciseView } from "./dynamicExerciseStore.ts";
+import { getLatestExerciseBriefing } from "./briefingStore.ts";
+import { listDynamicExercises, loadAssessmentRecommendations, loadExerciseView } from "./dynamicExerciseStore.ts";
+import { syntheticIncidentAdvice, syntheticRecommendationsSummary } from "./incidentAdviceStore.ts";
+import { approveReportedAdvice, readReportedAdvice } from "./incidentWorkflowStore.ts";
 
 export const aiRouter = Router();
 
+const incidentId = z.object({ id: z.uuid() });
+const review = z.strictObject({ briefingId: z.uuid(), candidateId: z.string().min(1).max(240) });
+const incidentAdvice = "/incidents/:id/ai-recommendations";
+
+aiRouter.get(incidentAdvice, requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
+  const { id } = validate(incidentId, req.params);
+  res.set("Cache-Control", "private, no-store").json(await readReportedAdvice(req.city!, id));
+}));
+aiRouter.post(`${incidentAdvice}/decision`, requireCityUser, requireRole("city_commander", "admin"), cityRateLimit, asyncRoute(async (req, res) => {
+  const { id } = validate(incidentId, req.params);
+  const { briefingId, candidateId } = validate(review, req.body);
+  res.json(await approveReportedAdvice(req.city!, id, briefingId, candidateId));
+}));
+
+// Compatibility for saved recommendations and decisions. All legacy paths are read-only.
 aiRouter.get("/briefing", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
   res.set("Cache-Control", "private, no-store").json({
-    enabled: getPythonServiceSettings() !== null, briefing: await getLatestExerciseBriefing(req.city!.cityId),
+    enabled: false, briefing: await getLatestExerciseBriefing(req.city!.cityId),
   } satisfies ExerciseBriefingResponse);
 }));
-
-aiRouter.post("/briefing", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
-  validate(z.strictObject({}), req.body ?? {});
-  try {
-    const briefing = await generateExerciseBriefing(req.city!.cityId);
-    res.status(201).json({ enabled: true, briefing } satisfies ExerciseBriefingResponse);
-  } catch (error) {
-    if (error instanceof AiResponseValidationError) {
-      console.warn("[ai] response_rejected", { stage: error.stage, rule: error.rule });
-    }
-    throw error;
-  }
+aiRouter.get("/assessment/ai-recommendations", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json(await loadAssessmentRecommendations(req.city!));
 }));
-
-const review = z.strictObject({ briefingId: z.uuid(), candidateId: z.string().min(1).max(240) });
-aiRouter.post("/decision", requireCityUser, requireRole("city_commander", "admin"), cityRateLimit, asyncRoute(async (req, res) => {
-  const { briefingId, candidateId } = validate(review, req.body);
-  res.json(await approveExerciseRecommendation(req.city!.cityId, req.city!.userId, briefingId, candidateId));
+aiRouter.get("/assessment/incident-ai", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
+  res.set("Cache-Control", "private, no-store").json(await syntheticRecommendationsSummary(req.city!));
 }));
-
-const exercisePath = z.object({ id: z.uuid() });
-const noExerciseInput = z.strictObject({});
-
+const historicalIncidentId = z.object({ id: z.string().regex(/^E-R(?:[1-9]|1[0-6])$/) });
+aiRouter.get("/assessment/incident-ai/:id", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
+  const { id } = validate(historicalIncidentId, req.params);
+  res.set("Cache-Control", "private, no-store").json(await syntheticIncidentAdvice(req.city!, id));
+}));
 aiRouter.get("/exercises", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
   res.set("Cache-Control", "private, no-store").json(await listDynamicExercises(req.city!));
 }));
-
-aiRouter.post("/exercises", requireCityUser, requireRole("city_commander", "admin"), cityRateLimit, asyncRoute(async (req, res) => {
-  validate(noExerciseInput, req.body);
-  res.status(201).json(await createDynamicExercise(req.city!));
-}));
-
 aiRouter.get("/exercises/:id", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
-  const { id } = validate(exercisePath, req.params);
+  const { id } = validate(incidentId, req.params);
   res.set("Cache-Control", "private, no-store").json(await loadExerciseView(req.city!, id));
 }));
-
-aiRouter.post("/exercises/:id/operations", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
-  const { id } = validate(exercisePath, req.params);
-  const operation = validate(exerciseOperationSchema, req.body);
-  const identity = req.city!;
-  if (operation.kind === "resource" && identity.role !== "city_commander" && identity.role !== "admin") throw forbidden();
-  res.json(await applyExerciseOperation(identity, id, operation));
-}));
-
-aiRouter.post("/exercises/:id/briefing", requireCityUser, cityRateLimit, asyncRoute(async (req, res) => {
-  const { id } = validate(exercisePath, req.params);
-  validate(noExerciseInput, req.body);
-  try {
-    res.status(201).json(await generateDynamicBriefing(req.city!, id));
-  } catch (error) {
-    if (error instanceof AiResponseValidationError) console.warn("[ai] response_rejected", { stage: error.stage, rule: error.rule });
-    throw error;
-  }
-}));
-
-aiRouter.post("/exercises/:id/decision", requireCityUser, requireRole("city_commander", "admin"), cityRateLimit, asyncRoute(async (req, res) => {
-  const { id } = validate(exercisePath, req.params);
-  const { briefingId, candidateId } = validate(review, req.body);
-  res.json(await approveDynamicBriefing(req.city!, id, briefingId, candidateId));
-}));
+aiRouter.post(["/briefing", "/decision", "/assessment/ai-recommendations", "/assessment/ai-recommendations/operations",
+  "/assessment/ai-recommendations/decision", "/assessment/incident-ai/:id/decision", "/exercises", "/exercises/:id/operations",
+  "/exercises/:id/briefing", "/exercises/:id/decision"], requireCityUser, cityRateLimit, (_req, _res, next) => {
+  next(new HttpError(410, "AI_WORKFLOW_RETIRED", "Historical recommendations are read-only"));
+});

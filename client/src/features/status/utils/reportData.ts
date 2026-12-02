@@ -1,4 +1,4 @@
-import { HANDLING_STATUSES, handlingStatus, riskLevel, type HandlingStatus, type Incident } from '@ccc/shared';
+import { HANDLING_STATUSES, handlingStatus, type HandlingStatus, type Incident, type IncidentRiskResult } from '@ccc/shared';
 
 /**
  * Data for the PDF reports (events and repeating-event trends) over a date range. Pure.
@@ -63,14 +63,15 @@ export interface IncidentSummary {
   closedCount: number;
 }
 
-export function summarizeIncidents(incidents: readonly Incident[]): IncidentSummary {
+/** Risk levels come from the city risk assessment (the same as on screen); an incident without one counts in neither. */
+export function summarizeIncidents(incidents: readonly Incident[], risks: ReadonlyMap<string, IncidentRiskResult>): IncidentSummary {
   const byStatus = Object.fromEntries(HANDLING_STATUSES.map((s) => [s, 0])) as Record<HandlingStatus, number>;
   let critical = 0;
   let high = 0;
   const handled: number[] = [];
   for (const i of incidents) {
     byStatus[handlingStatus(i.status)] += 1;
-    const level = riskLevel(i.risk_score);
+    const level = risks.get(i.id)?.band;
     if (level === 'critical') critical += 1;
     if (level === 'high') high += 1;
     const ms = handlingMs(i);

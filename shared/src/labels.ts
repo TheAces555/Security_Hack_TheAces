@@ -136,18 +136,9 @@ export const ROLE_HE: Record<Role, string> = {
   admin: "מנהל/ת מערכת",
 };
 
-/** Risk score → level. Thresholds are a prototype assumption owned by Team C. */
+/** Risk levels emitted by the MCDM policy and shown in the UI. */
 export type RiskLevel = "critical" | "high" | "medium" | "low";
 export type RiskDisplayLevel = RiskLevel | "unknown";
-export function riskLevel(score: number): RiskLevel;
-export function riskLevel(score: number | null): RiskDisplayLevel;
-export function riskLevel(score: number | null): RiskDisplayLevel {
-  if (score === null) return "unknown";
-  if (score >= 80) return "critical";
-  if (score >= 60) return "high";
-  if (score >= 40) return "medium";
-  return "low";
-}
 export const RISK_LEVEL_HE: Record<RiskDisplayLevel, string> = {
   critical: "קריטי",
   high: "גבוה",

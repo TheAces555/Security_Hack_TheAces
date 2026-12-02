@@ -13,7 +13,6 @@ import {
   INCIDENT_STATUS_HE,
   RECENT_WINDOW_HOURS,
   RISK_LEVEL_HE,
-  riskLevel,
   type AdminIncidentRow,
   type AdminSituation,
   type HandlingState,
@@ -275,7 +274,7 @@ function IncidentList({ title, path, showCity, onClose }: { title: string; path:
   const { data, error } = usePolled<AdminIncidentRow[]>(path);
   const [level, setLevel] = useState<RiskLevel | "">("");
   const [handling, setHandling] = useState<HandlingState | "">("");
-  const rows = data?.filter((r) => (!level || riskLevel(r.risk_score) === level) && (!handling || STATE_OF[r.status] === handling));
+  const rows = data?.filter((r) => (!level || r.risk_band === level) && (!handling || STATE_OF[r.status] === handling));
 
   return (
     <Panel
@@ -325,7 +324,7 @@ function IncidentList({ title, path, showCity, onClose }: { title: string; path:
                   {INCIDENT_STATUS_HE[r.status]}, <Num>{formatDateTime(r.created_at)}</Num>
                 </p>
               </div>
-              <RiskScore score={r.risk_score} />
+              <RiskScore score={r.risk_score} band={r.risk_band} />
             </li>
           ))}
         </ul>
