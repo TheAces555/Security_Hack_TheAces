@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm:dev -w server\" \"npm:dev -w client\"",
+    "dev:gemini": "concurrently --kill-others -n ai,server,client -c magenta,blue,green \".venv\\Scripts\\python.exe -B -m uvicorn ai_service.app:app --host 127.0.0.1 --port 8001 --env-file ai_service/.env\" \"npm:start -w server\" \"npm:dev -w client -- --port 5173 --strictPort\"",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "build": "npm run build -w client",
