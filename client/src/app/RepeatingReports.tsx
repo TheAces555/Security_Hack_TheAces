@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { ChevronDown, Repeat } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { REPEAT_MIN_REPORTS, REPEAT_WINDOW_MS, findRepeatingTrends } from "@ccc/shared";
+import { findRepeatingTrends } from "@ccc/shared";
 import { Num, formatTime } from "../lib/format.tsx";
 import { incidentPath } from "./nav.ts";
 import { useCityStore } from "./store.ts";
@@ -39,7 +39,6 @@ export function RepeatingReports({
   const panelId = useId();
   const titleId = useId();
   const count = trends.length;
-  const minutes = REPEAT_WINDOW_MS / 60_000;
 
   return (
     <section aria-labelledby={titleId} className={clsx("overflow-hidden", className)}>
@@ -58,17 +57,7 @@ export function RepeatingReports({
           <span id={titleId} className="block text-sm font-semibold text-ink">
             מגמת אירוע חוזר
           </span>
-          <span className={clsx("block text-xs", mutedClassName)}>
-            {count === 0 ? (
-              <>
-                לא זוהו אירועים חוזרים היום
-              </>
-            ) : (
-              <>
-                {count === 1 ? "סוג אירוע אחד חזר היום" : "סוגי אירוע חזרו היום"} · לחצו לפירוט
-              </>
-            )}
-          </span>
+          {count === 0 && <span className={clsx("block text-xs", mutedClassName)}>לא זוהו אירועים חוזרים היום</span>}
         </span>
         <Num className={clsx("shrink-0 text-2xl font-semibold", count > 0 ? "text-risk-high" : mutedClassName)}>{count}</Num>
         <ChevronDown aria-hidden className={clsx("size-4 shrink-0 transition-transform duration-200", mutedClassName, open && "rotate-180", count === 0 && "invisible")} />
@@ -107,9 +96,6 @@ export function RepeatingReports({
               </ul>
             </section>
           ))}
-          <p className={clsx("border-t border-line px-4 py-2 text-[11px]", mutedClassName)}>
-            <Num>{REPEAT_MIN_REPORTS}</Num> דיווחים או יותר מאותו סוג אירוע בתוך <Num>{minutes}</Num> דקות, בכל שעה היום, בלי קשר למיקום
-          </p>
         </div>
       </div>
     </section>
