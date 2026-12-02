@@ -212,7 +212,6 @@ export function AgencyPage() {
           <AddEventModal
             citySelect={{ options: cities.map((c) => ({ code: c.cityCode, name: c.nameHe })), value: targetCity, onChange: setTargetCity }}
             serviceOptions={(cities.find((c) => c.cityCode === targetCity)?.services ?? []).map((s) => ({ key: s.key, name: s.nameHe }))}
-            cityCenter={cities.find((c) => c.cityCode === targetCity)?.center ?? null}
             onClose={() => setReporting(false)}
             onSubmit={submit}
           />
