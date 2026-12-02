@@ -5,12 +5,17 @@ import { RecommendationSources } from "./RecommendationSources.tsx";
 import { SourceEvidenceDetails } from "./SourceEvidenceDetails.tsx";
 
 const statusText: Record<SyntheticIncidentAdvice["workerStatus"], string> = {
-  waiting: "ממתין להפקה אוטומטית", working: "מעריך את תמונת המצב",
-  failed: "ההפקה האחרונה נכשלה. ניסיון נוסף מתוזמן.",
-  ready: "ההמלצות עדכניות", closed: "האירוע סגור. ההיסטוריה זמינה לעיון.",
-  expired: "תוקף ההמלצות פג. ממתין לבדיקה חוזרת אוטומטית של הראיות.",
-  archived: "המלצות ואישורים מהארכיון",
-  unconfigured: "תור ההמלצות אינו זמין בסביבה זו.",
+  waiting: "התקבל · ממתין להפקה אוטומטית", unconfigured: "התקבל · תור ההמלצות אינו זמין בסביבה זו.",
+  working: "בטיפול · מעריך את תמונת המצב",
+  failed: "בטיפול · ההפקה האחרונה נכשלה, ניסיון נוסף מתוזמן.",
+  expired: "בטיפול · ממתין לבדיקה חוזרת אוטומטית של הראיות.",
+  ready: "טופל · ההמלצות עדכניות", closed: "טופל · האירוע סגור, ההיסטוריה זמינה לעיון.",
+  archived: "טופל · המלצות ואישורים מהארכיון",
+};
+
+const urgencyClass: Record<"critical" | "high" | "medium" | "low" | "unknown", string> = {
+  critical: "font-semibold text-risk-critical", high: "font-semibold text-risk-high",
+  medium: "text-ink-2", low: "text-ink-2", unknown: "text-ink-2",
 };
 
 export function IncidentRecommendationsPanel({ data, failed, canReview, working, approve }: {
@@ -49,28 +54,26 @@ function BriefingDetails({ briefing, available, canReview, working, approve, arc
   const context = briefing.eventAdvice;
   const criteria = briefing.engine.criteria.find((item) => item.incidentId === (briefing.modelEventId ?? briefing.eventId));
   return <div className="space-y-3">
-    <p className="text-xs text-ink-2"><Num>{formatDateTime(briefing.generatedAt)}</Num> · {briefing.providerSkipped ? "בדיקת ראיות" : briefing.mode === "gemini" ? "Gemini עם RAG" : "הדמיית Mock"}
-      {" · "}{current ? "עדכניות" : "לא מעודכנות"}</p>
-    {briefing.revalidatedAt && <p className="text-xs text-ink-2">בדיקת תוקף אחרונה · <Num>{formatDateTime(briefing.revalidatedAt)}</Num></p>}
+    <p className="text-xs text-ink-2">עודכן <Num>{formatDateTime(briefing.generatedAt)}</Num> · {current ? "עדכני" : "לא עדכני, בבדיקה חוזרת"}</p>
     {!available && <MissingDetails items={briefing.missingInformation} />}
-    {briefing.status === "insufficient_evidence" && <p>אין פעולה מורשית שנתמכת בראיות הזמינות.</p>}
+    {briefing.status === "insufficient_evidence" && <p>אין כרגע המלצה שמבוססת מספיק על המידע הקיים.</p>}
     {briefing.recommendations.map((item) => {
       const isApproved = briefing.approvedCandidateIds.includes(item.candidateId);
       const proposal = context?.proposals?.find((entry) => entry.candidateId === item.candidateId);
       return <article key={item.candidateId} className="space-y-2 rounded-lg border border-line p-3">
-        <h3 className="font-semibold text-ink">{item.actionHe}</h3>
+        {proposal
+          ? <h3 className="font-semibold text-ink">שלח {proposal.resource} לביצוע: {proposal.task}</h3>
+          : <h3 className="font-semibold text-ink">{item.actionHe}</h3>}
         <p className="whitespace-pre-wrap">{item.rationaleHe}</p>
-        {proposal && <p className="text-xs text-ink-2">משימה · {proposal.task} · משאב מוצע · {proposal.resource}</p>}
-        {context && <div className="space-y-1 text-xs text-ink-2">
-          <p>דחיפות לפי MCDM · {context.urgency ? RISK_LEVEL_HE[context.urgency] : "מידע חלקי מדי"} · כיסוי מידע <Num>{context.coveragePercent}%</Num></p>
-          {context.services.length > 0 && <p>שירותים לבדיקה · {context.services.join(", ")}</p>}
-          {context.resources.length > 0 && !proposal && <p>משאבים רלוונטיים · {context.resources.join(", ")}</p>}
-          <p>מקורות מזוהים · <Num>{context.sources.independentSources}</Num> · סתירות פתוחות · <Num>{context.openConflicts}</Num> · פגיעות מאומתות · <Num>{criteria?.cascade.verified.length ?? "לא ידוע"}</Num></p>
-          {briefing.updateReasons?.length ? <p>סיבת העדכון · {briefing.updateReasons.join(" · ")}</p> : null}
-        </div>}
+        {context && <p className={`text-xs ${urgencyClass[context.urgency ?? "unknown"]}`}>
+          {context.urgency ? `רמת דחיפות: ${RISK_LEVEL_HE[context.urgency]}` : "אין עדיין מספיק מידע כדי לקבוע דחיפות"}
+          {context.services.length > 0 && ` · משפיע על: ${context.services.join(", ")}`}
+        </p>}
         {context && <details className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-2">
-          <summary className="cursor-pointer font-medium text-green-ink">מידע ואימות בעת ההפקה</summary>
+          <summary className="cursor-pointer font-medium text-green-ink">פרטים נוספים ונתוני רקע</summary>
           <div className="mt-2 space-y-2">
+            <p>כיסוי מידע <Num>{context.coveragePercent}%</Num> · מקורות עצמאיים <Num>{context.sources.independentSources}</Num> · סתירות פתוחות <Num>{context.openConflicts}</Num></p>
+            {briefing.updateReasons?.length ? <p>סיבת העדכון · {briefing.updateReasons.join(" · ")}</p> : null}
             <MissingDetails items={briefing.missingInformation} />
             <SourceEvidenceDetails evidence={context.sources} asOf={criteria?.asOf ?? briefing.engine.risk.asOf} />
           </div>

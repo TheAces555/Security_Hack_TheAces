@@ -3,14 +3,13 @@ import { REPORT_EVENT_TYPE_HE, SERVICE_STATUSES, type Contradiction, type Incide
 import type { CascadeNode, VerifiedServiceObservation } from "../analysis/cascade.ts";
 import { proposeResourceAllocation } from "../analysis/greedyAllocation.ts";
 import { assessCityRisk } from "../analysis/mcdm.ts";
-import { demoServiceDetails } from "./assessmentDemo.ts";
 import { INCIDENT_WORKFLOW_PROVENANCE } from "./decisionAdapter.ts";
 import { syntheticReport } from "./exerciseScenario.ts";
 import { assembleIncidentAdvice } from "./incidentAdviceSnapshot.ts";
 
 export type IncidentWorkflowSnapshot = {
   token: string; incidents: Incident[]; reports: Report[]; contradictions: Contradiction[];
-  nodes: CascadeNode[]; catalogueKeys: string[]; observations: VerifiedServiceObservation[]; tasks: Task[]; resources: Resource[];
+  nodes: (CascadeNode & { name_he: string })[]; catalogueKeys: string[]; observations: VerifiedServiceObservation[]; tasks: Task[]; resources: Resource[];
 };
 
 const modelCity = "incident-workflow";
@@ -78,11 +77,14 @@ export function buildIncidentWorkflowAdvice(snapshot: IncidentWorkflowSnapshot, 
       claim_key: alias("claim", item.claim_key), description_he: "זוהתה סתירה בין דיווחים", verification_task_id: null,
       resolved: item.resolved, resolution_note: null, created_at: item.created_at }];
   });
-  const nodes = snapshot.nodes.filter((item) => item.city_id === cityId).map((item) => ({
+  const cityNodes = snapshot.nodes.filter((item) => item.city_id === cityId);
+  const nodes = cityNodes.map((item) => ({
     city_id: modelCity, key: service(item.key), depends_on: item.depends_on.map(service), criticality: item.criticality,
     backup_type: item.backup_type?.trim() ? "גיבוי מתועד" : null,
     backup_minutes_remaining: item.backup_minutes_remaining,
   }));
+  /** The aliased key goes to the AI/engines; the real catalog name is for the human-facing recommendation panel only. */
+  const serviceNames = new Map(cityNodes.map((item) => [service(item.key), item.name_he]));
   const resources = snapshot.resources.filter((item) => item.city_id === cityId).map((item) => ({
     id: alias("resource", item.id), city_id: modelCity, name_he: `משאב ${alias("resource", item.id).slice(-5)}`,
     type: item.type, available: item.available, assignment_capacity: item.assignment_capacity,
@@ -112,7 +114,10 @@ export function buildIncidentWorkflowAdvice(snapshot: IncidentWorkflowSnapshot, 
   const advice = assembleIncidentAdvice({
     scenarioId: "SYN-INCIDENT-WORKFLOW-V1", asOf: asOf.toISOString(), incidents, reports, matches, contradictions,
     risk, allocation, criteria, tasks, resources, nodes,
-  }, demoServiceDetails(nodes), INCIDENT_WORKFLOW_PROVENANCE, (id) => observations.filter((item) => item.incident_id === id).map((item) => item.id));
+  }, Object.fromEntries(nodes.map((node) => [node.key, {
+    nameHe: serviceNames.get(node.key) ?? node.key, criticality: node.criticality,
+    backupType: node.backup_type, backupMinutes: node.backup_minutes_remaining,
+  }])), INCIDENT_WORKFLOW_PROVENANCE, (id) => observations.filter((item) => item.incident_id === id).map((item) => item.id));
   const events = new Map(advice.events.map((event) => [event.id, event]));
   return new Map([...ids].flatMap(([id, key]) => {
     const event = events.get(key);
