@@ -1,12 +1,13 @@
 import clsx from "clsx";
-import { ChevronDown, ChevronLeft, ChevronUp, ChevronsUpDown, Search } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { ArrowDownUp, ChevronDown, ChevronLeft, ChevronUp, ChevronsUpDown, Search } from "lucide-react";
+import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { Link } from "react-router";
 import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, riskLevel, type Incident, type IncidentStatus } from "@ccc/shared";
 import { incidentPath } from "../../app/nav.ts";
 import { useCityStore } from "../../app/store.ts";
 import { EmptyState, RiskGlyph } from "../../app/ui.tsx";
 import { Num, formatDateTime, formatRelative } from "../../lib/format.tsx";
+import { IncidentMetrics, computeIncidentCounts } from "./IncidentMetrics.tsx";
 import { RISK_TONE, fieldSm } from "./styles.ts";
 
 type SortKey = "title" | "services" | "risk" | "status" | "created" | "updated";
@@ -20,6 +21,9 @@ type StatusFilter = "open" | "all" | IncidentStatus;
 /** The direction each column starts in when picked: worst, newest and most-affected first. */
 const FIRST_DIR: Record<SortKey, SortDir> = { title: "asc", services: "desc", risk: "desc", status: "asc", created: "desc", updated: "desc" };
 const DEFAULT_SORT: SortState = { key: "risk", dir: "desc" };
+
+/** Sort menu labels, including keys whose columns now live in the expanded row. */
+const SORT_LABEL: Record<SortKey, string> = { risk: "סיכון", updated: "עדכון אחרון", created: "מועד קבלה", services: "שירותים מושפעים", status: "סטטוס", title: "שם האירוע" };
 
 const he = new Intl.Collator("he", { sensitivity: "base", numeric: true });
 
@@ -62,11 +66,14 @@ export function IncidentsTable() {
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
   const [filter, setFilter] = useState<StatusFilter>("open");
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const searchId = useId();
   const filterId = useId();
+  const sortId = useId();
 
   const serviceName = useMemo(() => new Map(serviceNodes.map((n) => [n.key, n.name_he])), [serviceNodes]);
   const open = useMemo(() => incidents.filter((i) => i.status !== "RESOLVED"), [incidents]);
+  const counts = computeIncidentCounts(incidents, now);
   const affected = useMemo(() => new Set(open.flatMap((i) => i.affected_service_keys)).size, [open]);
 
   const rows = useMemo(() => {
@@ -84,151 +91,233 @@ export function IncidentsTable() {
   const isFiltered = filter !== "open" || query.trim() !== "";
 
   return (
-    // Half the page width on large screens, centered; full width where half would be too cramped.
-    <div className="mx-auto flex w-full flex-col gap-3 p-3 sm:p-6 lg:w-1/2">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">טיפול באירועים</h1>
-          <p className="mt-0.5 text-sm text-ink-2">
-            <Num>{open.length}</Num> אירועים פתוחים · <Num>{affected}</Num> שירותים מושפעים
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <label htmlFor={searchId} className="sr-only">
-              חיפוש לפי שם אירוע או שירות
+    // Table on the start side (right in RTL), sized to its content; metrics on the end side (left).
+    <div className="flex flex-col gap-6 p-3 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex w-fit max-w-full flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-ink">טיפול באירועים</h1>
+            <p className="mt-0.5 text-sm text-ink-2">
+              <Num>{open.length}</Num> אירועים פתוחים · <Num>{affected}</Num> שירותים מושפעים
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <label htmlFor={searchId} className="sr-only">
+                חיפוש לפי שם אירוע או שירות
+              </label>
+              <Search aria-hidden className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+              <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש" className={clsx(fieldSm, "w-36 ps-7")} />
+            </div>
+            <label htmlFor={filterId} className="sr-only">
+              סינון לפי סטטוס
             </label>
-            <Search aria-hidden className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-            <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש" className={clsx(fieldSm, "w-36 ps-7")} />
-          </div>
-          <label htmlFor={filterId} className="sr-only">
-            סינון לפי סטטוס
-          </label>
-          <select id={filterId} value={filter} onChange={(e) => setFilter(e.target.value as StatusFilter)} className={fieldSm}>
-            <option value="open">פתוחים</option>
-            {INCIDENT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {INCIDENT_STATUS_HE[s]}
-              </option>
-            ))}
-            <option value="all">כל האירועים</option>
-          </select>
-          {(isFiltered || sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir) && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                setFilter("open");
-                setSort(DEFAULT_SORT);
-              }}
-              className="h-8 rounded-lg px-2 text-xs font-medium text-green-ink underline-offset-4 hover:underline"
-            >
-              איפוס
-            </button>
-          )}
-        </div>
-      </div>
-
-      <section className="overflow-hidden rounded-lg border border-line bg-surface" aria-labelledby="incidents-title">
-        <h2 id="incidents-title" className="sr-only">
-          טבלת האירועים
-        </h2>
-        {status !== "live" && incidents.length === 0 ? (
-          <EmptyState>טוען…</EmptyState>
-        ) : (
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-labelledby="incidents-title">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs text-ink-3">
-                  {header("title", "אירוע", "ps-3")}
-                  {header("services", "שירותים מושפעים")}
-                  {header("risk", "סיכון")}
-                  {header("status", "סטטוס")}
-                  {header("created", "התקבל")}
-                  {header("updated", "עודכן")}
-                  <th scope="col" className="w-8">
-                    <span className="sr-only">פתיחה</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-sm text-ink-3">
-                      {isFiltered ? "לא נמצאו אירועים התואמים לסינון" : "אין אירועים פתוחים"}
-                    </td>
-                  </tr>
-                )}
-                {rows.map((r) => (
-                  <IncidentRow key={r.incident.id} row={r} now={now} />
+            <select id={filterId} value={filter} onChange={(e) => setFilter(e.target.value as StatusFilter)} className={fieldSm}>
+              <option value="open">פתוחים</option>
+              {INCIDENT_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {INCIDENT_STATUS_HE[s]}
+                </option>
+              ))}
+              <option value="all">כל האירועים</option>
+            </select>
+            <div className="flex items-center">
+              <label htmlFor={sortId} className="sr-only">
+                מיון לפי
+              </label>
+              <select
+                id={sortId}
+                value={sort.key}
+                onChange={(e) => {
+                  const key = e.target.value as SortKey;
+                  setSort({ key, dir: FIRST_DIR[key] });
+                }}
+                className={clsx(fieldSm, "rounded-e-none")}
+              >
+                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    מיון: {SORT_LABEL[k]}
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+              <button
+                type="button"
+                onClick={() => sortBy(sort.key)}
+                aria-label={`כיוון המיון: ${sort.dir === "asc" ? "עולה" : "יורד"}. לחיצה להפיכה`}
+                title="הפיכת כיוון המיון"
+                className={clsx(fieldSm, "-ms-px grid place-items-center rounded-s-none px-2 text-ink-3 hover:text-ink")}
+              >
+                <ArrowDownUp aria-hidden className="size-3.5" />
+              </button>
+            </div>
+            {(isFiltered || sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setFilter("open");
+                  setSort(DEFAULT_SORT);
+                }}
+                className="h-8 rounded-lg px-2 text-xs font-medium text-green-ink underline-offset-4 hover:underline"
+              >
+                איפוס
+              </button>
+            )}
           </div>
-        )}
-      </section>
+        </div>
+
+        <section className="max-w-full overflow-hidden rounded-lg border border-line bg-surface" aria-labelledby="incidents-title">
+          <h2 id="incidents-title" className="sr-only">
+            טבלת האירועים
+          </h2>
+          {status !== "live" && incidents.length === 0 ? (
+            <EmptyState>טוען…</EmptyState>
+          ) : (
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-labelledby="incidents-title">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-xs text-ink-3">
+                    {header("title", "אירוע", "ps-3")}
+                    {header("services", "שירותים מושפעים")}
+                    {header("risk", "סיכון")}
+                    <th scope="col">
+                      <span className="sr-only">פעולות</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-sm text-ink-3">
+                        {isFiltered ? "לא נמצאו אירועים התואמים לסינון" : "אין אירועים פתוחים"}
+                      </td>
+                    </tr>
+                  )}
+                  {rows.map((r) => (
+                    <IncidentRow
+                      key={r.incident.id}
+                      row={r}
+                      now={now}
+                      open={expanded === r.incident.id}
+                      onToggle={() => setExpanded((id) => (id === r.incident.id ? null : r.incident.id))}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+      {/* Grows into the free space beside the table (min 18rem, max 36rem), so the gap stays small. */}
+      <div className="w-full lg:sticky lg:top-6 lg:min-w-72 lg:max-w-xl lg:flex-1">
+        <IncidentMetrics counts={counts} />
+      </div>
     </div>
   );
 }
 
-/** How many service names to show before collapsing the rest into "+N". */
-const SERVICES_SHOWN = 2;
-
-function IncidentRow({ row: { incident: i, services }, now }: { row: Row; now: Date }) {
+function IncidentRow({ row: { incident: i, services }, now, open, onToggle }: { row: Row; now: Date; open: boolean; onToggle: () => void }) {
   const tone = RISK_TONE[riskLevel(i.risk_score)];
   const resolved = i.status === "RESOLVED";
-  const extra = services.length - SERVICES_SHOWN;
+  const panelId = `incident-details-${i.id}`;
+  // The whole row toggles the details; links and buttons inside it keep their own action.
+  const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {
+    if (!(e.target as HTMLElement).closest("a, button")) onToggle();
+  };
   return (
-    <tr className={clsx("border-b border-line last:border-b-0 transition-colors", resolved ? "text-ink-3 hover:bg-sunken" : tone.row)}>
-      <td className="relative max-w-[14rem] py-1.5 ps-3 pe-2">
-        <span aria-hidden className={clsx("absolute inset-y-1.5 start-0 w-[3px] rounded-e-full", tone.bar)} />
-        <Link to={incidentPath(i.id)} title={i.title_he} className={clsx("block truncate font-medium hover:underline underline-offset-4", resolved ? "text-ink-3" : "text-ink")}>
-          {i.title_he}
-        </Link>
-      </td>
-      <td className="max-w-[10rem] px-2 py-1.5 text-xs text-ink-2" title={services.join(", ") || undefined}>
-        {services.length === 0 ? (
-          <span className="text-ink-3">—</span>
-        ) : (
-          <span className="flex items-center gap-1.5">
-            <span className="truncate">{services.slice(0, SERVICES_SHOWN).join(", ")}</span>
-            {extra > 0 && (
-              <span className="shrink-0 rounded bg-sunken px-1 text-[11px] text-ink-2">
-                <span className="sr-only">ועוד </span>+<Num>{extra}</Num>
-                <span className="sr-only">: {services.slice(SERVICES_SHOWN).join(", ")}</span>
-              </span>
+    <>
+      <tr
+        onClick={onRowClick}
+        className={clsx("cursor-pointer border-b border-line transition-colors", resolved ? "text-ink-3 hover:bg-sunken" : tone.row)}
+      >
+        <td className="relative min-w-[12rem] max-w-[26rem] py-1.5 ps-3 pe-2">
+          <span aria-hidden className={clsx("absolute inset-y-1.5 start-0 w-[3px] rounded-e-full", tone.bar)} />
+          <span className="flex items-start gap-1.5">
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={open}
+              aria-controls={panelId}
+              aria-label={`${open ? "הסתרת" : "הצגת"} פרטי האירוע: ${i.title_he}`}
+              className="mt-0.5 grid size-5 shrink-0 place-items-center rounded text-ink-3 hover:text-ink"
+            >
+              <ChevronDown aria-hidden className={clsx("size-4 transition-transform", open && "rotate-180")} />
+            </button>
+            <Link to={incidentPath(i.id)} title={i.title_he} className={clsx("font-medium [overflow-wrap:anywhere] hover:underline underline-offset-4", resolved ? "text-ink-3" : "text-ink")}>
+              {i.title_he}
+            </Link>
+          </span>
+        </td>
+        <td className="min-w-[8rem] max-w-[20rem] px-2 py-1.5 text-xs text-ink-2">
+          {services.length === 0 ? <span className="text-ink-3">—</span> : services.join(", ")}
+        </td>
+        <td className="whitespace-nowrap px-2 py-1.5">
+          {i.risk_score === null ? (
+            <span className="text-xs text-ink-3">לא ידוע</span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5" title={`סיכון ${RISK_LEVEL_HE[riskLevel(i.risk_score)]}`}>
+              <RiskGlyph score={i.risk_score} size="sm" />
+              <Num className="font-semibold text-ink">{i.risk_score}</Num>
+            </span>
+          )}
+        </td>
+        <td className="whitespace-nowrap py-1.5 ps-2 pe-3 text-end">
+          {/* A link styled as a button: it navigates, so it keeps link semantics (new tab, history). */}
+          <Link
+            to={incidentPath(i.id)}
+            aria-label={`טיפול באירוע: ${i.title_he}`}
+            className="inline-flex h-7 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink shadow-sm transition-colors hover:border-green-ink/50 hover:text-green-ink focus-visible:outline-2 focus-visible:outline-green-ink"
+          >
+            טיפול באירוע
+            {/* Points "forward" in reading direction under RTL */}
+            <ChevronLeft aria-hidden className="size-3.5" />
+          </Link>
+        </td>
+      </tr>
+      {/*
+        Always mounted so it can animate both ways. The row's height opens with the
+        grid-rows 0fr→1fr technique (the one height animation an accordion is allowed),
+        while the content fades and settles 4px down. Closed, it is inert: no focus, not read out.
+      */}
+      <tr id={panelId} aria-hidden={!open} inert={!open} className="bg-sunken/60">
+        <td colSpan={4} className="p-0">
+          <div
+            className={clsx(
+              "grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none",
+              open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
             )}
-          </span>
-        )}
-      </td>
-      <td className="whitespace-nowrap px-2 py-1.5">
-        {i.risk_score === null ? (
-          <span className="text-xs text-ink-3">לא ידוע</span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5" title={`סיכון ${RISK_LEVEL_HE[riskLevel(i.risk_score)]}`}>
-            <RiskGlyph score={i.risk_score} size="sm" />
-            <Num className="font-semibold text-ink">{i.risk_score}</Num>
-          </span>
-        )}
-      </td>
-      <td className="whitespace-nowrap px-2 py-1.5 text-xs text-ink-2">{INCIDENT_STATUS_HE[i.status]}</td>
-      <td className="whitespace-nowrap px-2 py-1.5 text-xs text-ink-2" title={formatDateTime(i.created_at)}>
-        <Num>{formatRelative(i.created_at, now)}</Num>
-      </td>
-      <td className="whitespace-nowrap px-2 py-1.5 text-xs text-ink-2" title={formatDateTime(i.updated_at)}>
-        <Num>{formatRelative(i.updated_at, now)}</Num>
-      </td>
-      <td className="py-1.5 pe-2">
-        <Link
-          to={incidentPath(i.id)}
-          aria-label={`פתיחת האירוע: ${i.title_he}`}
-          className="grid size-7 place-items-center rounded-md text-ink-3 transition-colors hover:bg-surface hover:text-ink"
-        >
-          {/* Points "forward" in reading direction under RTL */}
-          <ChevronLeft aria-hidden className="size-4" />
-        </Link>
-      </td>
-    </tr>
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div
+                className={clsx(
+                  "border-b border-line px-3 py-2 ps-9 transition-[opacity,translate] duration-200 ease-out motion-reduce:translate-y-0",
+                  open ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
+                )}
+              >
+                  <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs">
+                    <div className="flex gap-1.5">
+                      <dt className="text-ink-3">סטטוס:</dt>
+                      <dd className="font-medium text-ink">{INCIDENT_STATUS_HE[i.status]}</dd>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <dt className="text-ink-3">התקבל:</dt>
+                      <dd className="text-ink">
+                        <Num>{formatDateTime(i.created_at)}</Num> <span className="text-ink-3">(<Num>{formatRelative(i.created_at, now)}</Num>)</span>
+                      </dd>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <dt className="text-ink-3">עודכן:</dt>
+                      <dd className="text-ink">
+                        <Num>{formatDateTime(i.updated_at)}</Num> <span className="text-ink-3">(<Num>{formatRelative(i.updated_at, now)}</Num>)</span>
+                      </dd>
+                    </div>
+                  </dl>
+              </div>
+            </div>
+          </div>
+        </td>
+      </tr>
+    </>
   );
 }
 
