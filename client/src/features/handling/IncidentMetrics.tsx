@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { Activity, FolderOpen, Inbox, Layers, Timer, type LucideIcon } from "lucide-react";
 import type { Incident } from "@ccc/shared";
+import { RepeatingReports } from "../../app/RepeatingReports.tsx";
 import { Num } from "../../lib/format.tsx";
 
 /** 00:00 of `now`'s day, in the browser's local time. */
@@ -88,6 +89,8 @@ export function IncidentMetrics({ counts }: { counts: IncidentCounts }) {
           </p>
         </div>
       </section>
+
+      <RepeatingReports className="rounded-lg border border-line bg-surface" iconClassName="bg-sunken text-green-ink" mutedClassName="text-ink-3" />
 
       <ul className="grid grid-cols-2 gap-2">
         {TILES.map(({ key, label, icon: Icon }) => {
