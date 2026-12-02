@@ -1,0 +1,432 @@
+{
+  "$defs": {
+    "Allocation": {
+      "additionalProperties": false,
+      "properties": {
+        "allocation_id": {
+          "title": "Allocation Id",
+          "type": "string"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "resource_id": {
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "units": {
+          "exclusiveMinimum": 0,
+          "title": "Units",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "allocation_id",
+        "event_id",
+        "resource_id",
+        "units",
+        "status"
+      ],
+      "title": "Allocation",
+      "type": "object"
+    },
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "event_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Event Ids",
+          "type": "array"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "verify",
+            "coordinate",
+            "review_allocation",
+            "technical"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "allocation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allocation Id"
+        },
+        "technical_action_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Technical Action Key"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "event_ids",
+        "action",
+        "kind"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "Dependency": {
+      "additionalProperties": false,
+      "properties": {
+        "dependency_id": {
+          "title": "Dependency Id",
+          "type": "string"
+        },
+        "from_event_id": {
+          "title": "From Event Id",
+          "type": "string"
+        },
+        "affected_infrastructure": {
+          "title": "Affected Infrastructure",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "possible",
+            "confirmed"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dependency_id",
+        "from_event_id",
+        "affected_infrastructure",
+        "status"
+      ],
+      "title": "Dependency",
+      "type": "object"
+    },
+    "EventItem": {
+      "properties": {
+        "type": {
+          "enum": [
+            "power_outage",
+            "traffic_light_failure",
+            "communication_failure",
+            "cyber_incident",
+            "water_failure",
+            "fire_incident",
+            "security_incident",
+            "road_blockage",
+            "unknown_incident"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "field_team",
+            "municipal_hotline",
+            "soc",
+            "transportation_department",
+            "security_department",
+            "monitoring_system",
+            "citizen_report",
+            "maintenance_team",
+            "unknown_source"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "suspected",
+            "resolved",
+            "operational",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "verification_status": {
+          "enum": [
+            "reported",
+            "suspected",
+            "verified"
+          ],
+          "title": "Verification Status",
+          "type": "string"
+        },
+        "affected_infrastructure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Infrastructure"
+        },
+        "affected_units": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Units"
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cause"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "status",
+        "verification_status",
+        "description",
+        "evidence"
+      ],
+      "title": "EventItem",
+      "type": "object"
+    },
+    "ExtractedReport": {
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/EventItem"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "title": "ExtractedReport",
+      "type": "object"
+    },
+    "FusionFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "finding_id": {
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "event_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Event Ids",
+          "type": "array"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "certainty": {
+          "enum": [
+            "reported",
+            "suspected",
+            "verified",
+            "conflicting"
+          ],
+          "title": "Certainty",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_id",
+        "event_ids",
+        "summary",
+        "certainty"
+      ],
+      "title": "FusionFinding",
+      "type": "object"
+    },
+    "RankedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "rank": {
+          "minimum": 1,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "score": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "event_id",
+        "rank",
+        "score"
+      ],
+      "title": "RankedEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "scenario_id": {
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "synthetic": {
+      "const": true,
+      "default": true,
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "extracted_report": {
+      "$ref": "#/$defs/ExtractedReport"
+    },
+    "event_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Event Ids",
+      "type": "array"
+    },
+    "fusion": {
+      "items": {
+        "$ref": "#/$defs/FusionFinding"
+      },
+      "title": "Fusion",
+      "type": "array"
+    },
+    "ranking": {
+      "items": {
+        "$ref": "#/$defs/RankedEvent"
+      },
+      "title": "Ranking",
+      "type": "array"
+    },
+    "dependencies": {
+      "items": {
+        "$ref": "#/$defs/Dependency"
+      },
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "allocations": {
+      "items": {
+        "$ref": "#/$defs/Allocation"
+      },
+      "title": "Allocations",
+      "type": "array"
+    },
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "missing_information": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Information",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenario_id",
+    "extracted_report",
+    "event_ids",
+    "fusion",
+    "ranking",
+    "dependencies",
+    "allocations",
+    "candidates",
+    "missing_information"
+  ],
+  "title": "DecisionInput",
+  "type": "object"
+}

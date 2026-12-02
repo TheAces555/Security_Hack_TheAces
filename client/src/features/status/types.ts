@@ -1,7 +1,9 @@
+import type { ReportEventType, ReportImpactUnit, ReportedEventStatus, ReportedSource, ReportedVerificationLevel, ReportSeverity, RiskDisplayLevel } from '@ccc/shared';
+
 // Feature-local types for the "תמונת מצב" (Event status) screen.
 // Mapped from the shared city store by data/live.ts. City codes are 10-digit strings: never parse them as numbers.
 
-export type Severity = 'critical' | 'high' | 'medium' | 'low';
+export type Severity = RiskDisplayLevel;
 export type EventStatus = 'received' | 'in_progress' | 'monitoring' | 'resolved';
 export type EmergencyLevel = 1 | 2 | 3 | 4;
 
@@ -11,7 +13,7 @@ export interface CrisisEvent {
   ref: string;
   cityCode: string;
   title: string;
-  category: string; // attack type in the commander's language: כופר, מניעת שירות, פישינג, ...
+  category: string;
   severity: Severity;
   emergencyLevel?: EmergencyLevel; // drives the "דרגה 4" badge
   status: EventStatus;
@@ -35,14 +37,26 @@ export interface CrisisEvent {
 export interface NewEventInput {
   cityCode: string;
   title: string;
-  category: string;
-  severity: Severity;
+  eventType: ReportEventType | '';
+  attackType: string;
+  severity: ReportSeverity | null;
   location: string;
-  /** When the attack happened, as an <input type="datetime-local"> value ("2026-12-01T10:20", local time). */
+  /** Event start as a datetime-local value in the device's timezone, or empty when unknown. */
   occurredAt: string;
+  observedAt?: string;
+  reportedStatus: ReportedEventStatus | '';
+  reportedSource: ReportedSource | '';
+  verificationLevel: ReportedVerificationLevel | '';
+  impactValue: string;
+  impactUnit: ReportImpactUnit | '';
+  impactBasis?: string;
+  /** Stable while retrying the same submission from the open form. */
+  externalReportId?: string;
   description?: string;
   /** Service node keys. */
   affectedServices?: string[];
+  /** Exact point picked on the map; optional. The text `location` stays as the area name. */
+  pin?: { lat: number; lng: number } | null;
 }
 
 
@@ -54,7 +68,8 @@ export interface StatusOverview {
   systemUptimePercent: number;
   /** Today's average handling time; null until an incident received today is resolved. */
   responseTime: { averageMs: number; count: number } | null;
-  sectorLoad: Array<{ id: string; label: string; percent: number }>;
+  /** Share of the open incidents' damage per service; percents sum to 100. count = open incidents hitting it. */
+  sectorLoad: Array<{ id: string; label: string; count: number; percent: number }>;
   /** From the latest briefing (Team C). null until one exists. */
   aiInsights: {
     updatedAt: string; // ISO

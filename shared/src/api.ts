@@ -1,5 +1,8 @@
 /** Request/response shapes for foundation routes. Team routes add their own shapes here. */
-import type { City, Profile, Role } from "./types.ts";
+import type {
+  City, Domain, Profile, ReportClaims, ReportedEventStatus, ReportedSource, ReportedVerificationLevel,
+  ReportEventType, ReportImpactUnit, ReportSeverity, Role,
+} from "./types.ts";
 
 /** GET /api/me */
 export interface MeResponse {
@@ -114,20 +117,50 @@ export interface AgencyCityOption {
   services: { key: string; nameHe: string; type: import("./types.ts").ServiceNodeType }[];
 }
 
-/** POST /api/v1/reports body. `report` is validated by the server (ingestPayloadSchema). */
+interface ReportSubmissionFields {
+  titleHe: string;
+  externalReportId?: string;
+  externalEventId?: string;
+  relatedIncidentId?: string;
+  observedAt?: string | null;
+  descriptionHe?: string;
+  lat?: number;
+  lng?: number;
+  affectedAssetKeys?: string[];
+  claims?: ReportClaims;
+}
+
+export interface LegacyReportSubmission extends ReportSubmissionFields {
+  domain: Domain;
+  areaName?: string;
+  occurredAt: string;
+  reportedSeverity: ReportSeverity;
+}
+
+export interface StructuredReportSubmission extends ReportSubmissionFields {
+  eventType: ReportEventType;
+  domain?: Domain | null;
+  areaName?: string | null;
+  attackType?: string | null;
+  occurredAt?: string | null;
+  reportedSeverity?: ReportSeverity | null;
+  reportedStatus?: ReportedEventStatus | null;
+  reportedSource?: ReportedSource | null;
+  verificationLevel?: ReportedVerificationLevel | null;
+  impact?: { value?: number | null; unit?: ReportImpactUnit | null; basis?: string | null } | null;
+}
+
+export type ReportSubmission = StructuredReportSubmission | LegacyReportSubmission;
+
+/** The manual route takes the same report shape directly. */
 export interface AgencyReportSubmission {
   cityCode: string;
-  report: {
-    occurredAt: string;
-    domain: import("./types.ts").Domain;
-    titleHe: string;
-    descriptionHe?: string;
-    lat?: number;
-    lng?: number;
-    areaName?: string;
-    affectedAssetKeys?: string[];
-    reportedSeverity: 1 | 2 | 3 | 4 | 5;
-  };
+  report: ReportSubmission;
+}
+
+export interface ReportReceipt {
+  reportId: string;
+  isDuplicate: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,9 +179,39 @@ export interface ResourceSuggestion {
   resourceId: string;
   nameHe: string;
   type: import("./types.ts").ResourceType;
-  /** Higher is better: fits the incident domain (+2), not busy on another open task (+1). */
+  /** Legacy suggestion rank indicator. The city plan supplies at most one proposal for a task. */
   score: number;
   reasonHe: string;
+}
+
+// ---------------------------------------------------------------------------
+// Agency portal: the agency's own events
+// ---------------------------------------------------------------------------
+
+/** How far back the agency board looks, by the time the report was received. */
+export const AGENCY_BOARD_HOURS = 24;
+
+export interface AgencyBoardItem {
+  /** Incident id, or the report id while no incident is linked. */
+  id: string;
+  titleHe: string;
+  cityCode: string;
+  cityNameHe: string;
+  reportedSeverity: ReportSeverity | null;
+  reportedAt: string;
+  state: HandlingState;
+  resolvedAt: string | null;
+  /** The city opened the report, or already started handling the incident. */
+  seenByCity: boolean;
+}
+
+/** GET /api/v1/agency/board. Holds only what the agency reported, plus its handling state. */
+export interface AgencyBoard {
+  generated_at: string;
+  /** Reported within the window, newest first. */
+  items: AgencyBoardItem[];
+  /** Reported before the window and still not handled. */
+  olderOpen: AgencyBoardItem[];
 }
 
 // ---------------------------------------------------------------------------
@@ -158,11 +221,16 @@ export interface ResourceSuggestion {
 /** Window for the "busy right now" highlight on the admin map. */
 export const RECENT_WINDOW_HOURS = 3;
 
+/** Window for the agencies table on the admin situation screen. */
+export const AGENCY_WINDOW_MINUTES = 60;
+
+/** Length of the two city rankings on the admin situation screen. */
+export const CITY_RANKING_SIZE = 5;
+
 /** How an incident is shown to the admin. OPEN → untreated; IN_TREATMENT/CONTAINED → in progress. */
 export const HANDLING_STATES = ["untreated", "in_progress", "handled"] as const;
 export type HandlingState = (typeof HANDLING_STATES)[number];
 
-export type RiskCounts = Record<import("./labels.ts").RiskLevel, number>;
 export type HandlingCounts = Record<HandlingState, number>;
 
 export interface SituationCity {
@@ -171,30 +239,33 @@ export interface SituationCity {
   name_he: string;
   center_lat: number;
   center_lng: number;
-  /** Open (not resolved) incidents by risk level. */
-  open_by_level: RiskCounts;
+  /** All incidents of the city, any status. */
+  incident_count: number;
   /** All incidents by handling state. */
   handling: HandlingCounts;
-  /** Highest risk score among open incidents; null when none are open. */
-  worst_open_score: number | null;
+  /** Resolved incidents the average handling time is based on. */
+  handled_count: number;
+  /** Mean of (resolved_at − created_at) in milliseconds; null when nothing was resolved. */
+  avg_handling_ms: number | null;
   /** Incidents opened in the last RECENT_WINDOW_HOURS (any status). */
   recent_count: number;
   /** Highlighted on the map: has recent incidents, and is the busiest or above the average city. */
   hotspot: boolean;
 }
 
+/** All figures cover the last AGENCY_WINDOW_MINUTES, across all cities. */
 export interface SituationAgency {
   id: string;
   agency_code: string;
   name_he: string;
   category: import("./types.ts").AgencyCategory;
   active: boolean;
-  city_count: number;
-  user_count: number;
-  report_count: number;
-  last_report_at: string | null;
-  /** Distinct incidents that have at least one report from this agency. */
-  handling: HandlingCounts;
+  /** Distinct incidents the agency reported during the window. */
+  reported_count: number;
+  /** Distinct incidents with a report from this agency (from any time) that were resolved during the window. */
+  handled_count: number;
+  /** Mean handling time of the incidents in handled_count; null when there are none. */
+  avg_handling_ms: number | null;
 }
 
 /** GET /api/admin/situation */
@@ -207,8 +278,12 @@ export interface AdminSituation {
     critical_open: number;
     untreated: number;
   };
-  /** Most severe first. */
+  /** Most incidents first. */
   cities: SituationCity[];
+  /** City ids for the two rankings, each up to CITY_RANKING_SIZE. */
+  most_incidents: string[];
+  fewest_incidents: string[];
+  /** Most reports in the window first. */
   agencies: SituationAgency[];
 }
 
@@ -218,7 +293,7 @@ export interface AdminIncidentRow {
   city_id: string;
   city_name_he: string;
   title_he: string;
-  risk_score: number;
+  risk_score: number | null;
   status: import("./types.ts").IncidentStatus;
   created_at: string;
 }

@@ -537,15 +537,13 @@ async function fetchAll<T>(table: string, columns: string, orderBy = "created_at
 adminRouter.get(
   "/admin/situation",
   asyncRoute(async (_req, res) => {
-    const [cities, agencies, incidents, reports, access, profiles] = await Promise.all([
+    const [cities, agencies, incidents, reports] = await Promise.all([
       fetchAll<SituationInput["cities"][number]>("cities", "id, city_code, name_he, center_lat, center_lng"),
       fetchAll<SituationInput["agencies"][number]>("agencies", "id, agency_code, name_he, category, active"),
-      fetchAll<SituationInput["incidents"][number]>("incidents", "id, city_id, risk_score, status, created_at"),
+      fetchAll<SituationInput["incidents"][number]>("incidents", "id, city_id, risk_score, status, created_at, resolved_at"),
       fetchAll<SituationInput["reports"][number]>("reports", "agency_id, incident_id, created_at"),
-      fetchAll<SituationInput["access"][number]>("agency_city_access", "agency_id, city_id"),
-      fetchAll<SituationInput["profiles"][number]>("profiles", "agency_id"),
     ]);
-    res.json(buildSituation({ cities, agencies, incidents, reports, access, profiles }));
+    res.json(buildSituation({ cities, agencies, incidents, reports }));
   }),
 );
 
@@ -569,7 +567,7 @@ adminRouter.get(
       }
       query = query.in("id", ids);
     }
-    const rows = must(await query.order("risk_score", { ascending: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
+    const rows = must(await query.order("risk_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
     const body: AdminIncidentRow[] = rows.map(({ cities, ...r }) => ({ ...r, city_name_he: cities?.name_he ?? "" }));
     res.json(body);
   }),

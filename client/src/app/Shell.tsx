@@ -37,8 +37,10 @@ function CityClock() {
 function CityStatusPill() {
   const incidents = useCityStore((s) => s.incidents);
   const status = useCityStore((s) => s.status);
-  const top = useMemo(() => Math.max(0, ...incidents.filter((i) => i.status !== "RESOLVED").map((i) => i.risk_score)), [incidents]);
-  const open = incidents.filter((i) => i.status !== "RESOLVED").length;
+  const active = useMemo(() => incidents.filter((i) => i.status !== "RESOLVED"), [incidents]);
+  const scores = active.flatMap((i) => i.risk_score === null ? [] : [i.risk_score]);
+  const top = scores.length ? Math.max(...scores) : null;
+  const open = active.length;
 
   if (status === "loading" || status === "idle") return <span className="text-xs text-ink-3">טוען נתונים…</span>;
   if (status === "error")
@@ -82,7 +84,7 @@ export function Shell() {
         { to: "/admin/situation", label: "מצב כללי" },
         { to: "/admin", label: "ניהול מערכת", end: true },
       ]
-    : isAgency ? [{ to: "/agency", label: "דיווח לעירייה" }] : CITY_NAV;
+    : isAgency ? [{ to: "/agency", label: "מצב אירועים" }] : CITY_NAV;
 
   return (
     <div className="flex h-full flex-col">

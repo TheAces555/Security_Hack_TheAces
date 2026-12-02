@@ -30,11 +30,11 @@ export interface Banner {
 /** How many banners one burst may show before they are folded into one summary banner. */
 export const MAX_BANNERS_PER_BURST = 3;
 
-const LEVEL_RANK = { low: 0, medium: 1, high: 2, critical: 3 } as const;
+const LEVEL_RANK = { unknown: -1, low: 0, medium: 1, high: 2, critical: 3 } as const;
 
 export const isExternal = (r: Pick<Report, "source_channel">) => r.source_channel !== "MANUAL";
 
-const toneFor = (score: number): BannerTone => {
+const toneFor = (score: number | null): BannerTone => {
   const level = riskLevel(score);
   return level === "critical" ? "critical" : level === "high" ? "warning" : "info";
 };
@@ -98,9 +98,9 @@ export function collectChanges(
         out.immediate.push({
           id: `risk:${i.id}:${now}:${i.updated_at}`,
           tone: toneFor(i.risk_score),
-          heading: now === "critical" ? "האירוע הסלים לרמה קריטית" : "רמת הסיכון של האירוע עלתה",
+          heading: was === "unknown" ? "נקבע ציון סיכון לאירוע" : now === "critical" ? "האירוע הסלים לרמה קריטית" : "רמת הסיכון של האירוע עלתה",
           title: i.title_he,
-          detail: `ציון סיכון ${p.risk_score} ← ${i.risk_score}`,
+          detail: p.risk_score === null ? `ציון סיכון ${i.risk_score}` : `ציון סיכון ${p.risk_score} ← ${i.risk_score}`,
           incidentId: i.id,
         });
       }
@@ -153,7 +153,7 @@ export function resolvePending(state: { incidents: Incident[]; reports: Report[]
       if (i.status !== "RESOLVED" && riskLevel(i.risk_score) === "critical") continue;
       banners.push({ id: `report:${r.id}`, tone: toneFor(i.risk_score), heading: "עדכון חדש לאירוע", title: i.title_he, detail: `דיווח מגוף חיצוני: ${r.title_he}`, incidentId: i.id });
     } else {
-      banners.push({ id: `report:${r.id}`, tone: r.reported_severity >= 4 ? "warning" : "info", heading: "דיווח חדש מגוף חיצוני", title: r.title_he });
+      banners.push({ id: `report:${r.id}`, tone: r.reported_severity !== null && r.reported_severity >= 4 ? "warning" : "info", heading: "דיווח חדש מגוף חיצוני", title: r.title_he });
     }
   }
   return banners;

@@ -32,6 +32,39 @@ export type SourceChannel = (typeof SOURCE_CHANNELS)[number];
 export const DOMAINS = ["CYBER", "INFRASTRUCTURE", "SECURITY", "EMERGENCY", "COMMUNICATIONS"] as const;
 export type Domain = (typeof DOMAINS)[number];
 
+export const REPORT_EVENT_TYPES = ["CYBER", "POWER", "WATER", "COMMUNICATIONS", "TRANSPORT", "FIRE", "SECURITY", "INFRASTRUCTURE", "OTHER"] as const;
+export type ReportEventType = (typeof REPORT_EVENT_TYPES)[number];
+
+/** A report can be more specific than the existing incident domains. */
+export const REPORT_EVENT_DOMAIN: Record<ReportEventType, Domain | null> = {
+  CYBER: "CYBER", POWER: "INFRASTRUCTURE", WATER: "INFRASTRUCTURE", COMMUNICATIONS: "COMMUNICATIONS",
+  TRANSPORT: "INFRASTRUCTURE", FIRE: "EMERGENCY", SECURITY: "SECURITY", INFRASTRUCTURE: "INFRASTRUCTURE", OTHER: null,
+};
+
+export const REPORTED_SEVERITIES = [1, 2, 3, 4, 5] as const;
+export type ReportSeverity = (typeof REPORTED_SEVERITIES)[number];
+
+export const REPORTED_EVENT_STATUSES = ["ACTIVE", "CONTAINED", "RESOLVED", "OPERATIONAL"] as const;
+export type ReportedEventStatus = (typeof REPORTED_EVENT_STATUSES)[number];
+
+export const REPORTED_SOURCES = ["FIELD_TEAM", "MUNICIPAL_HOTLINE", "SOC", "MONITORING_SYSTEM", "RESIDENT", "MUNICIPAL_DEPARTMENT", "EXTERNAL_AGENCY", "OTHER"] as const;
+export type ReportedSource = (typeof REPORTED_SOURCES)[number];
+
+/** Values accepted from submitters. Independent verification needs its own workflow. */
+export const REPORTED_VERIFICATION_LEVELS = ["SUSPECTED", "REPORTED"] as const;
+export type ReportedVerificationLevel = (typeof REPORTED_VERIFICATION_LEVELS)[number];
+
+export const IMPACT_COUNT_UNITS = ["PEOPLE", "HOUSEHOLDS", "FACILITIES", "CONNECTIONS"] as const;
+export const REPORT_IMPACT_UNITS = [...IMPACT_COUNT_UNITS, "PERCENT", "KILOMETERS"] as const;
+export type ReportImpactUnit = (typeof REPORT_IMPACT_UNITS)[number];
+
+/** Shared by form and API. Value and unit can be known independently. */
+export function isValidImpactValue(value: number, unit?: ReportImpactUnit | null): boolean {
+  if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return false;
+  if (unit === "PERCENT") return value <= 100;
+  return !IMPACT_COUNT_UNITS.some((countUnit) => countUnit === unit) || Number.isSafeInteger(value);
+}
+
 export const TRENDS = ["ESCALATING", "STABLE", "IMPROVING"] as const;
 export type Trend = (typeof TRENDS)[number];
 
@@ -139,7 +172,9 @@ export interface Resource {
   city_id: Uuid;
   name_he: string;
   type: ResourceType;
-  available: boolean;
+  available: boolean | null;
+  /** Documented number of simultaneous task assignments. Null means unknown. */
+  assignment_capacity: number | null;
   lat: number | null;
   lng: number | null;
   created_at: Timestamp;
@@ -176,7 +211,7 @@ export interface Incident {
   domains: Domain[];
   correlation_reasons: string[];
   affected_service_keys: string[];
-  risk_score: number;
+  risk_score: number | null;
   risk_breakdown: RiskBreakdown;
   trend: Trend;
   predicted_impacts: PredictedImpact[];
@@ -197,8 +232,24 @@ export interface Report {
   agency_id: Uuid | null;
   submitted_by: Uuid | null;
   source_channel: SourceChannel;
-  occurred_at: Timestamp;
-  domain: Domain;
+  occurred_at: Timestamp | null;
+  /** When the reported condition was observed, independently of when the event began. */
+  observed_at: Timestamp | null;
+  domain: Domain | null;
+  /** Null for the legacy, domain-only report contract. */
+  event_type: ReportEventType | null;
+  attack_type: string | null;
+  reported_status: ReportedEventStatus | null;
+  reported_source: ReportedSource | null;
+  verification_level: ReportedVerificationLevel | null;
+  impact_value: number | null;
+  impact_unit: ReportImpactUnit | null;
+  impact_basis: string | null;
+  external_report_id: string | null;
+  external_event_id: string | null;
+  related_incident_id: Uuid | null;
+  /** Server-derived namespace for external identifiers. */
+  fusion_source: string | null;
   title_he: string;
   /** Untrusted free text from an external source. Render as text; never feed to an LLM as instructions. */
   description_he: string;
@@ -206,7 +257,7 @@ export interface Report {
   lng: number | null;
   area_name: string | null;
   affected_asset_keys: string[];
-  reported_severity: 1 | 2 | 3 | 4 | 5;
+  reported_severity: ReportSeverity | null;
   claims: ReportClaims;
   confidence: number;
   incident_id: Uuid | null;
@@ -222,6 +273,8 @@ export interface Task {
   title_he: string;
   priority: Priority;
   assigned_resource_id: Uuid | null;
+  /** Alternatives for the one resource slot on this task. Null is unknown, [] explicitly needs none. */
+  required_resource_types: ResourceType[] | null;
   status: TaskStatus;
   origin: TaskOrigin;
   due_at: Timestamp | null;
@@ -257,6 +310,7 @@ export interface TimelineEntry {
 /** Briefing payload. Team C owns the content; facts, assumptions and predictions stay separate. */
 export interface BriefingPayload {
   summary_he: string;
+  exerciseAi?: import("./aiBriefing.ts").ExerciseBriefingData;
   facts?: { text_he: string; refs: Uuid[] }[];
   assumptions?: { text_he: string; refs: Uuid[] }[];
   predictions?: { text_he: string; in_minutes: number; refs: Uuid[] }[];

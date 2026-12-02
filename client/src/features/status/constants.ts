@@ -20,6 +20,8 @@ interface SeverityMeta {
   ink: string;
   /** Solid color used for the row bar / timeline dot. */
   bar: string;
+  /** Translucent row tint (and a slightly stronger one on hover). Text stays on a near-white ground. */
+  row: string;
   rank: number;
 }
 
@@ -30,6 +32,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     tag: 'bg-ember-soft text-ember-ink border-ember/40',
     ink: 'text-ember-ink',
     bar: 'bg-ember',
+    row: 'bg-ember/[0.07] hover:bg-ember/[0.12]',
     rank: 0,
   },
   high: {
@@ -38,6 +41,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     tag: 'bg-amber-soft text-amber-ink border-flame/40',
     ink: 'text-amber-ink',
     bar: 'bg-flame',
+    row: 'bg-flame/[0.08] hover:bg-flame/[0.14]',
     rank: 1,
   },
   medium: {
@@ -46,6 +50,7 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     tag: 'bg-brown-soft text-brown-ink border-brown/40',
     ink: 'text-brown-ink',
     bar: 'bg-brown',
+    row: 'bg-brown/[0.07] hover:bg-brown/[0.12]',
     rank: 2,
   },
   low: {
@@ -54,11 +59,21 @@ export const SEVERITY_META: Record<Severity, SeverityMeta> = {
     tag: 'bg-sky-soft text-sky-ink border-sky',
     ink: 'text-sky-ink',
     bar: 'bg-sky',
+    row: 'bg-sky/[0.12] hover:bg-sky/[0.2]',
     rank: 3,
+  },
+  unknown: {
+    label: 'לא ידועה',
+    icon: Info,
+    tag: 'border-line bg-paper text-muted',
+    ink: 'text-muted',
+    bar: 'bg-line',
+    row: 'hover:bg-paper',
+    rank: 4,
   },
 };
 
-export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low'];
+export const REPORTED_SEVERITY_TONE = { 1: 'low', 2: 'low', 3: 'medium', 4: 'high', 5: 'critical' } as const;
 
 interface StatusMeta {
   label: string;
@@ -77,7 +92,7 @@ export const STATUS_META: Record<EventStatus, StatusMeta> = {
 export const STATUSES: EventStatus[] = ['received', 'in_progress', 'monitoring', 'resolved'];
 
 /** Attack types in the commander's language: what happened, never raw IPs or malware names. */
-export const CATEGORIES = [
+export const ATTACK_TYPES = [
   'כופר',
   'מניעת שירות (DoS)',
   'השבתת מערכות IoT',

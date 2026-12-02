@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { averageResponseTime, computeSummary, formatDuration } from "../../client/src/features/status/utils/summary.ts";
 import type { CrisisEvent } from "../../client/src/features/status/types.ts";
 import { scoreFromReportedSeverity } from "../src/analysis/pipeline.ts";
-import { riskLevel } from "@ccc/shared";
+import { REPORTED_SEVERITIES, riskLevel } from "@ccc/shared";
 
 const now = new Date(2026, 11, 1, 15, 0); // local time
 const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
@@ -48,6 +48,6 @@ describe("average response time", () => {
 
 describe("reported severity → level", () => {
   it("shows each choice at the level that was chosen", () => {
-    expect([1, 2, 3, 4, 5].map((s) => riskLevel(scoreFromReportedSeverity(s)))).toEqual(["low", "low", "medium", "high", "critical"]);
+    expect(REPORTED_SEVERITIES.map((s) => riskLevel(scoreFromReportedSeverity(s)))).toEqual(["low", "low", "medium", "high", "critical"]);
   });
 });

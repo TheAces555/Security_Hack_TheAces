@@ -22,7 +22,7 @@ export function criticalAlerts(incidents: Incident[], reports: Report[]): Critic
       return { incident, reports: unseen, isNew: own.every((r) => !r.seen_by_city) };
     })
     .filter((a) => a.reports.length > 0)
-    .sort((a, b) => b.incident.risk_score - a.incident.risk_score || a.incident.created_at.localeCompare(b.incident.created_at));
+    .sort((a, b) => (b.incident.risk_score ?? -1) - (a.incident.risk_score ?? -1) || a.incident.created_at.localeCompare(b.incident.created_at));
 }
 
 /** "התקבל אירוע סייבר חדש" for cyber incidents, a general title for other domains. */

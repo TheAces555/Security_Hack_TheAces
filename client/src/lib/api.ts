@@ -26,13 +26,14 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
   } catch {
     throw new ApiError(0, "NETWORK", "אין חיבור לשרת");
   }
-  if (res.status === 502 || res.status === 503 || res.status === 504) {
-    // Vite's proxy answers 502 when the API server (port 4000) is not running.
-    throw new ApiError(res.status, "SERVER_DOWN", "שרת המערכת לא פועל. בטרמינל של npm run dev חפשו את השגיאה בשורות [server]");
-  }
   if (!res.ok) {
     const err = (await res.json().catch(() => null)) as ApiErrorBody | null;
-    throw new ApiError(res.status, err?.error.code ?? "HTTP_ERROR", err?.error.message ?? `השרת החזיר שגיאה ${res.status}`, err?.error.details);
+    if (err?.error?.code) throw new ApiError(res.status, err.error.code, err.error.message, err.error.details);
+    if ([502, 503, 504].includes(res.status)) {
+      // Vite's proxy can return a gateway error without the API's JSON error body.
+      throw new ApiError(res.status, "SERVER_DOWN", "שרת המערכת לא פועל. בטרמינל של npm run dev חפשו את השגיאה בשורות [server]");
+    }
+    throw new ApiError(res.status, "HTTP_ERROR", `השרת החזיר שגיאה ${res.status}`);
   }
   return (await res.json()) as T;
 }

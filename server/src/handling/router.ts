@@ -4,7 +4,7 @@
  * inside that city, so another city's id answers 404, never its data.
  *
  * Permissions (decision support: the commander decides):
- *   city_commander (and admin): incident status, owner, closing.
+ *   city_commander (and admin): incident status, owner, closing, explicit incident service verification.
  *   any city user: notes, tasks, service status, contradictions.
  */
 import { Router, type Request } from "express";
@@ -13,31 +13,35 @@ import {
   INCIDENT_STATUSES,
   INCIDENT_STATUS_HE,
   PRIORITIES,
+  RESOURCE_TYPES,
   SERVICE_STATUSES,
   SERVICE_STATUS_HE,
   TASK_STATUSES,
   TASK_STATUS_HE,
   type Incident,
   type IncidentDetailsResponse,
-  type Resource,
   type ResourceSuggestion,
-  type ResourceType,
   type Task,
 } from "@ccc/shared";
+import { getCityResourceAllocation } from "../analysis/allocationStore.ts";
 import { audit } from "../core/audit.ts";
 import { requireCityUser } from "../core/auth.ts";
+import { now } from "../core/clock.ts";
 import { db, must } from "../core/db.ts";
 import { asyncRoute, HttpError, notFound, validate } from "../core/errors.ts";
 import { cityRateLimit } from "../core/rateLimit.ts";
 import { addTimeline } from "../core/timeline.ts";
 import { createTask } from "./tasks.ts";
+import { acceptAllocationWrite, staleProposal } from "./allocationWrite.ts";
 
 export const handlingRouter = Router();
+
+const canCommand = (req: Request) => req.city?.role === "city_commander" || req.city?.role === "admin";
 
 /** Commander-only actions. Hebrew message: the commander sees it in a toast. Denials are audited. */
 const commander: import("express").RequestHandler = (req, _res, next) => {
   const role = req.city?.role;
-  if (role === "city_commander" || role === "admin") return next();
+  if (canCommand(req)) return next();
   void audit({ actorType: "CITY_USER", actorId: req.city?.userId ?? null, action: "incident.denied", cityId: req.city?.cityId ?? null, ip: req.ip, success: false, details: { path: req.path, role } });
   next(new HttpError(403, "COMMANDER_ONLY", "רק מפקד/ת האירוע רשאי/ת לבצע פעולה זו"));
 };
@@ -55,13 +59,6 @@ async function loadTask(cityId: string, id: string): Promise<Task> {
   const { data, error } = await db().from("tasks").select("*").eq("city_id", cityId).eq("id", id).maybeSingle<Task>();
   if (error) throw new Error(`loadTask: ${error.message}`);
   if (!data) throw notFound("המשימה לא נמצאה בעיר הזו");
-  return data;
-}
-
-async function loadResource(cityId: string, id: string): Promise<Resource> {
-  const { data, error } = await db().from("resources").select("*").eq("city_id", cityId).eq("id", id).maybeSingle<Resource>();
-  if (error) throw new Error(`loadResource: ${error.message}`);
-  if (!data) throw notFound("המשאב לא נמצא בעיר הזו");
   return data;
 }
 
@@ -182,12 +179,14 @@ handlingRouter.post(
 // Tasks
 // ---------------------------------------------------------------------------
 
+const requiredTypes = z.array(z.enum(RESOURCE_TYPES)).max(RESOURCE_TYPES.length).transform((types) => [...new Set(types)].sort()).nullable();
 const newTask = z
   .object({
     incidentId: uuid,
     titleHe: text(200),
     priority: z.enum(PRIORITIES),
     assignedResourceId: uuid.optional(),
+    requiredResourceTypes: requiredTypes.optional(),
     dueAt: z.iso.datetime({ offset: true }).optional(),
   })
   .strict();
@@ -199,16 +198,32 @@ handlingRouter.post(
   asyncRoute(async (req, res) => {
     const { cityId } = req.city!;
     const body = validate(newTask, req.body);
-    if (body.assignedResourceId) await loadResource(cityId, body.assignedResourceId);
     const task = await createTask(cityId, {
       incidentId: body.incidentId,
       titleHe: body.titleHe,
       priority: body.priority,
       origin: "MANUAL",
       assignedResourceId: body.assignedResourceId,
+      requiredResourceTypes: body.requiredResourceTypes,
       dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
     });
     res.status(201).json(task);
+  }),
+);
+
+handlingRouter.post(
+  "/tasks/:id/requirements",
+  requireCityUser,
+  cityRateLimit,
+  asyncRoute(async (req, res) => {
+    const { cityId } = req.city!;
+    const id = validate(uuid, req.params.id);
+    const { requiredResourceTypes } = validate(z.strictObject({ requiredResourceTypes: requiredTypes }), req.body);
+    const task = acceptAllocationWrite(await db().from("tasks").update({ required_resource_types: requiredResourceTypes })
+      .eq("city_id", cityId).eq("id", id).select().maybeSingle<Task>(), "task requirements");
+    if (!task) throw notFound("המשימה לא נמצאה בעיר הזו");
+    await auditCity(req, "task.requirements", { taskId: id, requiredResourceTypes });
+    res.json(task);
   }),
 );
 
@@ -219,19 +234,22 @@ handlingRouter.post(
   asyncRoute(async (req, res) => {
     const { cityId } = req.city!;
     const id = validate(uuid, req.params.id);
-    const { resourceId } = validate(z.object({ resourceId: uuid.nullable() }).strict(), req.body);
-    const task = await loadTask(cityId, id);
-    const resource = resourceId ? await loadResource(cityId, resourceId) : null;
-    const updated = must(
-      await db().from("tasks").update({ assigned_resource_id: resourceId }).eq("city_id", cityId).eq("id", id).select().single(),
-      "task assign",
-    ) as Task;
-    await addTimeline(cityId, {
-      kind: "TASK",
-      textHe: resource ? `שובץ ${resource.name_he} למשימה: ${task.title_he}` : `בוטל השיבוץ למשימה: ${task.title_he}`,
-      incidentId: task.incident_id,
-      refId: id,
-    });
+    const { resourceId, proposal } = validate(z.strictObject({ resourceId: uuid.nullable(), proposal: z.boolean().optional() })
+      .refine((body) => !body.proposal || body.resourceId !== null), req.body);
+    const evaluatedAt = now(cityId);
+    let reason: string | null = null;
+    if (proposal) {
+      const task = await loadTask(cityId, id);
+      const plan = await getCityResourceAllocation(cityId, evaluatedAt);
+      const match = plan.ranked.find((event) => event.incidentId === task.incident_id)?.proposals
+        .find((item) => item.taskId === id && item.resourceId === resourceId);
+      if (!match) throw staleProposal();
+      reason = match.reasonHe;
+    }
+    const updated = acceptAllocationWrite(await db().rpc("confirm_task_resource", {
+      p_city: cityId, p_task: id, p_resource: resourceId, p_actor: req.city!.userId, p_at: evaluatedAt.toISOString(), p_proposal_reason: reason,
+    }), "task assign") as Task;
+    await auditCity(req, "task.assign", { taskId: id, resourceId, fromProposal: proposal === true });
     res.json(updated);
   }),
 );
@@ -249,7 +267,7 @@ handlingRouter.post(
       res.json(task);
       return;
     }
-    const updated = must(
+    const updated = acceptAllocationWrite(
       await db().from("tasks").update({ status }).eq("city_id", cityId).eq("id", id).select().single(),
       "task status",
     ) as Task;
@@ -288,7 +306,24 @@ handlingRouter.post(
   asyncRoute(async (req, res) => {
     const { cityId } = req.city!;
     const key = validate(z.string().min(1).max(100), req.params.key);
-    const { status, incidentId } = validate(z.object({ status: z.enum(SERVICE_STATUSES), incidentId: uuid.optional() }).strict(), req.body);
+    const { status, incidentId, verifyImpact } = validate(z.strictObject({
+      status: z.enum(SERVICE_STATUSES), incidentId: uuid.optional(), verifyImpact: z.boolean().optional(),
+    }).refine((body) => !body.verifyImpact || body.incidentId !== undefined, { path: ["incidentId"], message: "Verification requires an incident" }), req.body);
+    if (verifyImpact && incidentId) {
+      if (!canCommand(req)) {
+        await audit({ actorType: "CITY_USER", actorId: req.city!.userId, action: "service.verify", cityId, success: false });
+        throw new HttpError(403, "COMMANDER_ONLY", "רק מפקד/ת האירוע רשאי/ת לתעד אימות פגיעה");
+      }
+      const result = await db().rpc("record_verified_service_observation", {
+        p_city: cityId, p_incident: incidentId, p_service: key, p_status: status, p_actor: req.city!.userId, p_at: now(cityId).toISOString(),
+      });
+      if (result.error?.code === "42501") throw new HttpError(403, "COMMANDER_ONLY", "רק מפקד/ת האירוע רשאי/ת לתעד אימות פגיעה");
+      const node = must(result, "verify incident service status");
+      if (!node) throw notFound("השירות או האירוע לא נמצאו בעיר הזו");
+      await auditCity(req, "service.verify", { incidentId, serviceKey: key, status });
+      res.json(node);
+      return;
+    }
     if (incidentId) await loadIncident(cityId, incidentId);
     const rows = must(
       await db().from("service_nodes").update({ status }).eq("city_id", cityId).eq("key", key).select(),
@@ -305,14 +340,24 @@ handlingRouter.post(
   }),
 );
 
-/** Which resource types fit which incident domain (prototype rule, Team B). */
-const FIT: Record<string, ResourceType[]> = {
-  CYBER: ["CYBER_TEAM", "TECHNICIAN"],
-  INFRASTRUCTURE: ["TECHNICIAN", "FIELD_TEAM", "GENERATOR"],
-  COMMUNICATIONS: ["TECHNICIAN", "CYBER_TEAM"],
-  SECURITY: ["POLICE_UNIT", "FIELD_TEAM"],
-  EMERGENCY: ["AMBULANCE", "FIELD_TEAM", "POLICE_UNIT"],
-};
+handlingRouter.post(
+  "/resources/:id/allocation-state",
+  requireCityUser,
+  cityRateLimit,
+  commander,
+  asyncRoute(async (req, res) => {
+    const { cityId } = req.city!;
+    const id = validate(uuid, req.params.id);
+    const { available, assignmentCapacity } = validate(z.strictObject({
+      available: z.boolean().nullable(), assignmentCapacity: z.number().int().min(0).max(2147483647).nullable(),
+    }), req.body);
+    const resource = acceptAllocationWrite(await db().from("resources").update({ available, assignment_capacity: assignmentCapacity })
+      .eq("city_id", cityId).eq("id", id).select().maybeSingle(), "resource allocation state");
+    if (!resource) throw notFound("המשאב לא נמצא בעיר הזו");
+    await auditCity(req, "resource.allocation-state", { resourceId: id, available, assignmentCapacity });
+    res.json(resource);
+  }),
+);
 
 handlingRouter.get(
   "/resources/suggest",
@@ -321,27 +366,10 @@ handlingRouter.get(
   asyncRoute(async (req, res) => {
     const { cityId } = req.city!;
     const task = await loadTask(cityId, validate(uuid, req.query.taskId));
-    const incident = await loadIncident(cityId, task.incident_id);
-    const resources = must(await db().from("resources").select("*").eq("city_id", cityId), "suggest: resources") as Resource[];
-    const busy = new Set(
-      (must(await db().from("tasks").select("assigned_resource_id").eq("city_id", cityId).neq("status", "DONE").neq("id", task.id), "suggest: busy") as {
-        assigned_resource_id: string | null;
-      }[])
-        .map((t) => t.assigned_resource_id)
-        .filter(Boolean) as string[],
-    );
-    const fitting = new Set(incident.domains.flatMap((d) => FIT[d] ?? []));
-
-    const suggestions: ResourceSuggestion[] = resources
-      .filter((r) => r.available)
-      .map((r) => {
-        const fits = fitting.has(r.type);
-        const isBusy = busy.has(r.id);
-        const score = (fits ? 2 : 0) + (isBusy ? 0 : 1);
-        const reasonHe = [fits ? "מתאים לסוג האירוע" : "לא מותאם לסוג האירוע", isBusy ? "משובץ למשימה אחרת" : "פנוי"].join(" · ");
-        return { resourceId: r.id, nameHe: r.name_he, type: r.type, score, reasonHe };
-      })
-      .sort((a, b) => b.score - a.score || a.nameHe.localeCompare(b.nameHe, "he"));
+    const plan = await getCityResourceAllocation(cityId, now(cityId));
+    const proposed = plan.ranked.find((event) => event.incidentId === task.incident_id)?.proposals.find((item) => item.taskId === task.id);
+    const suggestions: ResourceSuggestion[] = proposed ? [{ resourceId: proposed.resourceId, nameHe: proposed.resourceNameHe,
+      type: proposed.resourceType, score: 1, reasonHe: proposed.reasonHe }] : [];
     res.json(suggestions);
   }),
 );
