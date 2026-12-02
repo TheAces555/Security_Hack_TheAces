@@ -36,7 +36,11 @@ function localNow(): string {
   return d.toISOString().slice(0, 16);
 }
 
-const inputCls = "h-9 rounded-md border border-line-strong bg-surface px-3 text-ink focus:border-green-ink focus:outline-none";
+/**
+ * 16px text on phones: iOS Safari zooms the page into any field under 16px on focus and leaves it zoomed.
+ * w-full + min-w-0 keep fields (notably iOS's date-time input, which has a large intrinsic width) inside the screen.
+ */
+const inputCls = "h-10 w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-base text-ink focus:border-green-ink focus:outline-none sm:h-9 sm:text-sm";
 
 function Field({ label, optional, children }: { label: string; optional?: boolean; children: ReactNode }) {
   return (
@@ -123,7 +127,8 @@ export function AgencyPage() {
       </div>
       {loadError && <p role="alert" className="text-sm text-status-down">{loadError}</p>}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      {/* Explicit minmax(0,1fr) on phones: an implicit grid column grows to its widest child and pushes the page off-screen. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Panel title="דיווח חדש">
           {cities === null ? (
             <EmptyState>טוען…</EmptyState>
@@ -264,7 +269,7 @@ function DictationTextarea({ value, onChange, ...rest }: { value: string; onChan
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 pe-11 text-ink focus:border-green-ink focus:outline-none"
+        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 pe-11 text-base text-ink focus:border-green-ink focus:outline-none sm:text-sm"
       />
       {supportsDictation && (
         <button
@@ -362,7 +367,7 @@ function ReportForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 p-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
         <Field label="עיר">
           <select
             required
@@ -423,7 +428,7 @@ function ReportForm({
       </fieldset>
 
       <Field label="מתי קרה">
-        <input required type="datetime-local" dir="ltr" value={occurredAt} max={localNow()} onChange={(e) => setOccurredAt(e.target.value)} className={clsx(inputCls, "text-start")} />
+        <input required type="datetime-local" dir="ltr" value={occurredAt} max={localNow()} onChange={(e) => setOccurredAt(e.target.value)} className={clsx(inputCls, "block text-start")} />
       </Field>
 
       {city && (
@@ -438,7 +443,11 @@ function ReportForm({
                   </button>
                 </>
               ) : (
-                "לחיצה על המפה (מימין) מסמנת את מיקום האירוע"
+                <>
+                  לחיצה על המפה <span className="lg:hidden">(מתחת לטופס)</span>
+                  {/* RTL grid: the form is the first (right) column, so the map sits to its left. */}
+                  <span className="hidden lg:inline">(משמאל)</span> מסמנת את מיקום האירוע
+                </>
               )}
             </span>
           </Field>
