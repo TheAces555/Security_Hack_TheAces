@@ -411,12 +411,12 @@ function ReportForm({
               aria-pressed={severity === s}
               onClick={() => setSeverity(s)}
               className={clsx(
-                "flex h-12 flex-col items-center justify-center rounded-md border px-0.5 text-[10px] transition-colors sm:text-xs",
+                "flex h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-md border px-0.5 text-[10px] transition-colors sm:text-xs",
                 severity === s ? "border-ink bg-ink text-paper" : "border-line-strong bg-surface text-ink-2 hover:bg-sunken",
               )}
             >
               <Num className="text-sm font-semibold leading-none sm:text-base">{s}</Num>
-              <span className="mt-1 text-center leading-none">{REPORTED_SEVERITY_HE[s]}</span>
+              <span className="mt-1 w-full truncate text-center leading-none">{REPORTED_SEVERITY_HE[s]}</span>
             </button>
           ))}
         </div>
