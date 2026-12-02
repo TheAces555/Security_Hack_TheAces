@@ -8,10 +8,10 @@ const input: SituationInput = {
   cities: [city("calm", "0000000001"), city("hot", "0000000002"), city("empty", "0000000003")],
   agencies: [agency("a1"), agency("a2", false)],
   incidents: [
-    { id: "i1", city_id: "hot", risk_score: 90, status: "OPEN", created_at: "2026-12-01T11:30:00Z", resolved_at: null },
-    { id: "i2", city_id: "hot", risk_score: 65, status: "CONTAINED", created_at: "2026-12-01T10:00:00Z", resolved_at: null },
-    { id: "i3", city_id: "hot", risk_score: 100, status: "RESOLVED", created_at: "2026-12-01T05:00:00Z", resolved_at: "2026-12-01T11:40:00Z" },
-    { id: "i4", city_id: "calm", risk_score: 20, status: "IN_TREATMENT", created_at: "2026-12-01T11:00:00Z", resolved_at: null },
+    { id: "i1", city_id: "hot", risk_band: "critical", status: "OPEN", created_at: "2026-12-01T11:30:00Z", resolved_at: null },
+    { id: "i2", city_id: "hot", risk_band: "high", status: "CONTAINED", created_at: "2026-12-01T10:00:00Z", resolved_at: null },
+    { id: "i3", city_id: "hot", risk_band: "critical", status: "RESOLVED", created_at: "2026-12-01T05:00:00Z", resolved_at: "2026-12-01T11:40:00Z" },
+    { id: "i4", city_id: "calm", risk_band: null, status: "IN_TREATMENT", created_at: "2026-12-01T11:00:00Z", resolved_at: null },
   ],
   reports: [
     { agency_id: "a1", incident_id: "i1", created_at: "2026-12-01T10:00:00Z" },

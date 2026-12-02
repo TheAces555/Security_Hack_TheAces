@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Report, Resource, Task } from "@ccc/shared";
 import { adaptExercise, DYNAMIC_EXERCISE_PROVENANCE } from "./decisionAdapter.ts";
-import { evaluateExercise, syntheticReport, syntheticService, syntheticTask } from "./exerciseScenario.ts";
+import { evaluateExercise, syntheticReport, syntheticService, syntheticTask, type SyntheticExerciseControl } from "./exerciseScenario.ts";
 
 export const EXERCISE_CATALOG_ID = "utilities-v1";
 export const MAX_EXERCISE_OPERATIONS = 16;
@@ -43,6 +43,8 @@ const resourceKeys = z.enum(Object.keys(updates) as Array<keyof typeof updates>)
 export const exerciseOperationSchema = z.discriminatedUnion("kind", [
   z.strictObject({ id: z.uuid(), kind: z.literal("report"), key: reportKeys }),
   z.strictObject({ id: z.uuid(), kind: z.literal("resource"), key: resourceKeys }),
+  z.strictObject({ id: z.uuid(), kind: z.literal("status"), key: z.string().regex(/^E-R(?:[1-9]|1[0-6]):(?:OPEN|IN_TREATMENT|CONTAINED|RESOLVED)$/) }),
+  z.strictObject({ id: z.uuid(), kind: z.literal("verification"), key: z.string().regex(/^E-R(?:[1-9]|1[0-6]):exercise_(?:power|water|hub|comms):(?:DOWN|DEGRADED|OK)$/) }),
 ]);
 export type ExerciseOperation = z.infer<typeof exerciseOperationSchema>;
 export const exerciseRowSchema = z.strictObject({
@@ -64,11 +66,12 @@ export function exerciseOptions(row: DynamicExercise) {
 
 /** The input to the engines is reconstructed from reviewed templates. Database and browser
  * values can select a template, but never supply its text, claims, service graph or measurements. */
-export function calculateDynamicExercise(row: DynamicExercise) {
+export function calculateDynamicExercise(row: DynamicExercise, elapsedMs = 0) {
   const cityId = `synthetic-${row.id}`;
   const scenarioId = `SYN-EXERCISE-${row.id}`;
-  const asOf = at(60 + row.revision * 5);
+  const asOf = at(60 + row.revision * 5 + elapsedMs / 60_000);
   const incoming: Report[] = [];
+  const controls: SyntheticExerciseControl[] = [];
   const taskTypes = new Map<string, NonNullable<Task["required_resource_types"]>>();
   const resources: Resource[] = [
     { id: "field", city_id: cityId, name_he: "צוות שטח בתרגיל", type: "FIELD_TEAM", available: true,
@@ -82,6 +85,14 @@ export function calculateDynamicExercise(row: DynamicExercise) {
       const { resourceId, available, capacity } = updates[operation.key];
       const resource = resources.find((item) => item.id === resourceId)!;
       Object.assign(resource, { available, assignment_capacity: capacity });
+      return;
+    }
+    if (operation.kind === "status" || operation.kind === "verification") {
+      const [eventId, value, verificationStatus] = operation.key.split(":") as [string, string, string?];
+      const timing = { eventId, id: operation.id, at: at(60 + (index + 1) * 5), beforeReport: incoming.length };
+      if (operation.kind === "status") controls.push({ ...timing, kind: "status", status: value as Extract<SyntheticExerciseControl, { kind: "status" }>["status"] });
+      else controls.push({ ...timing, kind: "verification", serviceKey: value,
+        status: verificationStatus as Extract<SyntheticExerciseControl, { kind: "verification" }>["status"] });
       return;
     }
     const template = reportTemplates[operation.key];
@@ -99,7 +110,7 @@ export function calculateDynamicExercise(row: DynamicExercise) {
   const nodes = [syntheticService("exercise_power", 5), syntheticService("exercise_hub", 3, ["exercise_power"]),
     syntheticService("exercise_water", 5), syntheticService("exercise_comms", 4, ["exercise_hub", "exercise_water"])]
     .map((node) => ({ ...node, city_id: cityId }));
-  return evaluateExercise({ scenarioId, cityId, asOf, incoming, nodes, resources, buildTasks: (reports) =>
+  return evaluateExercise({ scenarioId, cityId, asOf, incoming, nodes, resources, controls, buildTasks: (reports) =>
     reports.filter((report) => report.incident_id === `E-${report.id}`).flatMap((report) =>
       (taskTypes.get(report.id) ?? []).map((type, index) => ({
         ...syntheticTask(`T-${report.id}-${index + 1}`, report.incident_id!, `בדיקת דיווח · ${report.title_he}`, [type]),

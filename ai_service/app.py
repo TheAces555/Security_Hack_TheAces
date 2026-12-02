@@ -14,16 +14,22 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from CrisisMind_AI_Integration.crisismind_ai import CrisisMindAI
+from CrisisMind_AI_Integration.crisismind_ai.citations import norm
+from CrisisMind_AI_Integration.crisismind_ai.decision_support import prepare_decision_evidence
 from CrisisMind_AI_Integration.crisismind_ai.knowledge_base import load_knowledge_file
 from CrisisMind_AI_Integration.crisismind_ai.rag import RAGIndex
-from CrisisMind_AI_Integration.crisismind_ai.validators import validate_input
+from CrisisMind_AI_Integration.crisismind_ai.schemas import DecisionDraft
+from CrisisMind_AI_Integration.crisismind_ai.validation_errors import DecisionValidationError
+from CrisisMind_AI_Integration.crisismind_ai.validators import validate_draft, validate_input
 
 PROVENANCE = "bundled-synthetic-fixture-v1"
 SCENARIO_ID = "SYN-CITY-UTILITIES-V1"
 DYNAMIC_PROVENANCE = "catalogued-synthetic-exercise-v1"
+INCIDENT_WORKFLOW_PROVENANCE = "incident-workflow-v1"
+INCIDENT_WORKFLOW_SCENARIO_ID = "SYN-INCIDENT-WORKFLOW-V1"
 _DYNAMIC_SCENARIO_ID = re.compile(r"SYN-EXERCISE-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 MAX_BODY_BYTES = 150_000
 logger = logging.getLogger("uvicorn.error")
@@ -142,14 +148,20 @@ class DecisionRunner:
             raise HTTPException(502, "AI decision unavailable") from exc
 
 
-async def read_case(request):
+async def read_envelope(request):
     body = bytearray()
     async for part in request.stream():
         body.extend(part)
         if len(body) > MAX_BODY_BYTES:
             raise HTTPException(413, "AI request too large")
     try:
-        envelope = json.loads(body)
+        return json.loads(body)
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid synthetic exercise contract") from exc
+
+
+def read_case(envelope):
+    try:
         if not isinstance(envelope, dict) or envelope.keys() != {"provenance", "decision"}:
             raise ValueError("Invalid exercise envelope")
         raw = envelope["decision"]
@@ -159,11 +171,39 @@ async def read_case(request):
         if not isinstance(scope, str) or not (
             (envelope["provenance"] == PROVENANCE and scope == SCENARIO_ID)
             or (envelope["provenance"] == DYNAMIC_PROVENANCE and _DYNAMIC_SCENARIO_ID.fullmatch(scope))
+            or (envelope["provenance"] == INCIDENT_WORKFLOW_PROVENANCE and scope == INCIDENT_WORKFLOW_SCENARIO_ID)
         ):
             raise ValueError("Invalid synthetic provenance")
-        return validate_input(raw).model_dump(mode="json")
+        return validate_input(raw)
     except (ValueError, ValidationError) as exc:
         raise HTTPException(422, "Invalid synthetic exercise contract") from exc
+
+
+class EvidenceReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    draft: DecisionDraft
+    ineligible_candidate_ids: list[str]
+
+
+def evidence_still_valid(case, review):
+    # The same reviewed passages used by generation. No engine, embeddings or model calls.
+    hits = [asdict(chunk) for chunk in load_knowledge_file()]
+    catalog, policies, eligible, _ = prepare_decision_evidence(case, hits)
+    ineligible = {candidate.candidate_id for candidate in case.candidates} - eligible.keys()
+    if ineligible != set(review.ineligible_candidate_ids):
+        return False
+    try:
+        draft = validate_draft(review.draft, case, hits)
+    except DecisionValidationError:
+        return False
+    for recommendation in draft.recommendations:
+        policy = policies.get(recommendation.candidate_id)
+        if policy is None or (policy.rationale is not None and recommendation.rationale != policy.rationale):
+            return False
+        pairs = {(catalog[eid].chunk_id, catalog[eid].quote) for eid in eligible.get(recommendation.candidate_id, ())}
+        if any((evidence.chunk_id, norm(evidence.quote)) not in pairs for evidence in recommendation.evidence):
+            return False
+    return True
 
 
 def create_app(settings=None, factory=create_engine):
@@ -179,13 +219,33 @@ def create_app(settings=None, factory=create_engine):
 
     application = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-    @application.post("/v1/decide")
-    async def decide(request: Request):
+    def authenticated_runner(request: Request):
         runner = request.app.state.runner
         authorization = request.headers.get("authorization", "").encode("utf-8")
         if not hmac.compare_digest(authorization, f"Bearer {runner.settings.token}".encode("utf-8")):
             raise HTTPException(401, "Internal service authentication required")
-        result = await runner.execute(await read_case(request))
+        return runner
+
+    @application.post("/v1/revalidate")
+    async def revalidate(request: Request):
+        authenticated_runner(request)
+        envelope = await read_envelope(request)
+        if not isinstance(envelope, dict) or envelope.keys() != {"case", "review"}:
+            raise HTTPException(422, "Invalid synthetic evidence review")
+        case = read_case(envelope["case"])
+        try:
+            review = EvidenceReview.model_validate(envelope["review"])
+        except ValidationError:
+            return {"valid": False}
+        try:
+            return {"valid": evidence_still_valid(case, review)}
+        except (OSError, ValueError) as exc:
+            raise HTTPException(503, "Approved evidence unavailable") from exc
+
+    @application.post("/v1/decide")
+    async def decide(request: Request):
+        runner = authenticated_runner(request)
+        result = await runner.execute(read_case(await read_envelope(request)).model_dump(mode="json"))
         if result.get("status") == "error":
             stage = _REJECTION_STAGES.get(result.get("error_stage"))
             if stage and result.get("error_code"):

@@ -5,18 +5,18 @@ import {
   AGENCY_WINDOW_MINUTES,
   CITY_RANKING_SIZE,
   RECENT_WINDOW_HOURS,
-  riskLevel,
   type AdminSituation,
   type Agency,
   type City,
   type HandlingCounts,
   type HandlingState,
   type Incident,
+  type RiskLevel,
   type SituationAgency,
   type SituationCity,
 } from "@ccc/shared";
 
-export type SituationIncident = Pick<Incident, "id" | "city_id" | "risk_score" | "status" | "created_at" | "resolved_at">;
+export type SituationIncident = Pick<Incident, "id" | "city_id" | "status" | "created_at" | "resolved_at"> & { risk_band: RiskLevel | null };
 export interface SituationReport {
   agency_id: string | null;
   incident_id: string | null;
@@ -100,7 +100,7 @@ export function buildSituation(input: SituationInput, now: Date = new Date()): A
       cities: cities.length,
       active_agencies: agencies.filter((a) => a.active).length,
       open_incidents: openIncidents.length,
-      critical_open: openIncidents.filter((i) => riskLevel(i.risk_score) === "critical").length,
+      critical_open: openIncidents.filter((i) => i.risk_band === "critical").length,
       untreated: openIncidents.filter((i) => i.status === "OPEN").length,
     },
     cities,

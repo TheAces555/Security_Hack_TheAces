@@ -2,10 +2,10 @@ import clsx from "clsx";
 import { ArrowDownUp, ChevronDown, ChevronLeft, ChevronUp, ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { Link } from "react-router";
-import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, riskLevel, type Incident, type IncidentStatus } from "@ccc/shared";
+import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, directRiskServiceKeys, type Incident, type IncidentRiskResult, type IncidentStatus } from "@ccc/shared";
 import { incidentPath } from "../../app/nav.ts";
 import { useCityStore } from "../../app/store.ts";
-import { EmptyState, RiskGlyph } from "../../app/ui.tsx";
+import { EmptyState, RiskGlyph, formatRiskValue } from "../../app/ui.tsx";
 import { Num, formatDateTime, formatRelative } from "../../lib/format.tsx";
 import { IncidentMetrics, computeIncidentCounts } from "./IncidentMetrics.tsx";
 import { RISK_TONE, fieldSm } from "./styles.ts";
@@ -30,13 +30,15 @@ const he = new Intl.Collator("he", { sensitivity: "base", numeric: true });
 interface Row {
   incident: Incident;
   services: string[]; // Hebrew service names
+  risk: IncidentRiskResult | undefined;
+  riskOrder: number;
 }
 
 /** Ascending comparators. An unknown risk score sorts as the lowest. */
 const COMPARE: Record<SortKey, (a: Row, b: Row) => number> = {
   title: (a, b) => he.compare(a.incident.title_he, b.incident.title_he),
   services: (a, b) => a.services.length - b.services.length || he.compare(a.services.join(","), b.services.join(",")),
-  risk: (a, b) => (a.incident.risk_score ?? -1) - (b.incident.risk_score ?? -1),
+  risk: (a, b) => b.riskOrder - a.riskOrder,
   status: (a, b) => INCIDENT_STATUSES.indexOf(a.incident.status) - INCIDENT_STATUSES.indexOf(b.incident.status),
   created: (a, b) => a.incident.created_at.localeCompare(b.incident.created_at),
   updated: (a, b) => a.incident.updated_at.localeCompare(b.incident.updated_at),
@@ -61,7 +63,7 @@ function useCityNow(): Date {
 
 /** Window 1 ("/incident"): every incident in one compact, sortable table. */
 export function IncidentsTable() {
-  const { incidents, serviceNodes, status } = useCityStore();
+  const { incidents, serviceNodes, status, risk: evaluation, riskByIncident } = useCityStore();
   const now = useCityNow();
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
   const [filter, setFilter] = useState<StatusFilter>("open");
@@ -74,16 +76,20 @@ export function IncidentsTable() {
   const serviceName = useMemo(() => new Map(serviceNodes.map((n) => [n.key, n.name_he])), [serviceNodes]);
   const open = useMemo(() => incidents.filter((i) => i.status !== "RESOLVED"), [incidents]);
   const counts = computeIncidentCounts(incidents, now);
-  const affected = useMemo(() => new Set(open.flatMap((i) => i.affected_service_keys)).size, [open]);
+  const affected = useMemo(() => new Set(open.flatMap((i) => directRiskServiceKeys(riskByIncident.get(i.id)))).size, [open, riskByIncident]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const order = new Map((evaluation ? [...evaluation.active, ...evaluation.closed] : []).map(({ incidentId }, index) => [incidentId, index]));
     const list: Row[] = incidents
       .filter((i) => (filter === "all" ? true : filter === "open" ? i.status !== "RESOLVED" : i.status === filter))
-      .map((i) => ({ incident: i, services: i.affected_service_keys.map((k) => serviceName.get(k) ?? k) }))
+      .map((i) => {
+        const risk = riskByIncident.get(i.id);
+        return { incident: i, risk, riskOrder: order.get(i.id) ?? Number.MAX_SAFE_INTEGER, services: directRiskServiceKeys(risk).map((k) => serviceName.get(k) ?? k) };
+      })
       .filter((r) => !q || [r.incident.title_he, ...r.services].join(" ").toLowerCase().includes(q));
     return sortRows(list, sort);
-  }, [incidents, filter, query, serviceName, sort]);
+  }, [incidents, filter, query, serviceName, sort, riskByIncident, evaluation]);
 
   /** Clicking the active column flips it; another column starts in its natural direction. */
   const sortBy = (key: SortKey) => setSort((cur) => (cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: FIRST_DIR[key] }));
@@ -216,8 +222,10 @@ export function IncidentsTable() {
   );
 }
 
-function IncidentRow({ row: { incident: i, services }, now, open, onToggle }: { row: Row; now: Date; open: boolean; onToggle: () => void }) {
-  const tone = RISK_TONE[riskLevel(i.risk_score)];
+function IncidentRow({ row: { incident: i, services, risk }, now, open, onToggle }: { row: Row; now: Date; open: boolean; onToggle: () => void }) {
+  const band = risk?.band ?? "unknown";
+  const score = risk?.score ?? null;
+  const tone = RISK_TONE[band];
   const resolved = i.status === "RESOLVED";
   const panelId = `incident-details-${i.id}`;
   // The whole row toggles the details; links and buttons inside it keep their own action.
@@ -252,12 +260,12 @@ function IncidentRow({ row: { incident: i, services }, now, open, onToggle }: { 
           {services.length === 0 ? <span className="text-ink-3">—</span> : services.join(", ")}
         </td>
         <td className="whitespace-nowrap px-2 py-1.5">
-          {i.risk_score === null ? (
+          {score === null || band === "unknown" ? (
             <span className="text-xs text-ink-3">לא ידוע</span>
           ) : (
-            <span className="inline-flex items-center gap-1.5" title={`סיכון ${RISK_LEVEL_HE[riskLevel(i.risk_score)]}`}>
-              <RiskGlyph score={i.risk_score} size="sm" />
-              <Num className="font-semibold text-ink">{i.risk_score}</Num>
+            <span className="inline-flex items-center gap-1.5" title={`סיכון ${RISK_LEVEL_HE[band]}`}>
+              <RiskGlyph level={band} size="sm" />
+              <Num className="font-semibold text-ink">{formatRiskValue(score)}</Num>
             </span>
           )}
         </td>

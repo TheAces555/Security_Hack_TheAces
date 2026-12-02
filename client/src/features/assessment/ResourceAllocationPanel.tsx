@@ -1,49 +1,20 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { RESOURCE_TYPE_HE, type CityResourceAllocation, type IncidentResourcePlan, type Resource, type ResourceProposal, type ResourceShortage } from "@ccc/shared";
+import { RESOURCE_TYPE_HE, type CityResourceAllocation, type IncidentResourcePlan, type Resource, type ResourceProposal } from "@ccc/shared";
 import { useAuth } from "../../app/auth.ts";
 import { incidentPath } from "../../app/nav.ts";
 import { useCityStore } from "../../app/store.ts";
+import { allocationShortageText, useCityAllocation } from "../../app/useCityAllocation.ts";
 import { Button, EmptyState, Panel } from "../../app/ui.tsx";
-import { api } from "../../lib/api.ts";
 import { formatTime, Num } from "../../lib/format.tsx";
 import { handlingApi, run } from "../handling/actions.ts";
 
 const numbers = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
-const shortageText: Record<ResourceShortage["reason"], string> = {
-  no_compatible_resource: "אין במלאי משאב מסוג מתאים",
-  unavailable_or_at_capacity: "המשאבים המתאימים אינם זמינים או שקיבולתם תפוסה",
-  resource_data_missing: "חסרים נתוני זמינות או קיבולת למשאב מתאים",
-};
-
-export function ResourceAllocationPanel({ cityId }: { cityId: string }) {
-  const { tasks, resources, incidents, reports, serviceNodes, timeline } = useCityStore();
+export function ResourceAllocationPanel() {
+  const resources = useCityStore((state) => state.resources);
   const role = useAuth((state) => state.me?.profile.role);
-  const [data, setData] = useState<CityResourceAllocation | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [revision, setRevision] = useState(0);
+  const { data, error, refresh } = useCityAllocation();
   const [approving, setApproving] = useState<string | null>(null);
-  const refresh = () => setRevision((value) => value + 1);
-
-  useEffect(() => {
-    let cancelled = false;
-    let pending = false;
-    const load = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const result = await api.get<CityResourceAllocation>("/assessment/resource-allocation");
-        if (!cancelled) { setData(result); setError(null); }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "טעינת תוכנית ההקצאה נכשלה");
-      } finally {
-        pending = false;
-      }
-    };
-    const first = window.setTimeout(load, 150);
-    const timer = window.setInterval(load, 30_000);
-    return () => { cancelled = true; window.clearTimeout(first); window.clearInterval(timer); };
-  }, [cityId, tasks, resources, incidents, reports, serviceNodes, timeline, revision]);
 
   const approve = async (proposal: ResourceProposal) => {
     setApproving(proposal.taskId);
@@ -52,22 +23,35 @@ export function ResourceAllocationPanel({ cityId }: { cityId: string }) {
     setApproving(null);
   };
 
+  return <AllocationPlanPanel data={data} error={error} refresh={refresh} approving={approving} onApprove={approve}>
+    {(role === "city_commander" || role === "admin") && resources.length > 0 && <ResourceStateEditor resources={resources} onSave={refresh} />}
+  </AllocationPlanPanel>;
+}
+
+export function AllocationPlanPanel({ data, error, refresh, approving = null, onApprove, children }: {
+  data: CityResourceAllocation | null;
+  error?: string | null;
+  refresh?: () => void;
+  approving?: string | null;
+  onApprove?: (proposal: ResourceProposal) => Promise<void>;
+  children?: ReactNode;
+}) {
   return <Panel title="הקצאת משאבים מוצעת" action={
     <div className="flex items-center gap-2">
       {data && <span className="text-xs text-ink-3">חושב ב־<Num>{formatTime(data.asOf)}</Num></span>}
-      <Button variant="quiet" onClick={refresh}>חישוב מחדש</Button>
+      {refresh && <Button variant="quiet" onClick={refresh}>חישוב מחדש</Button>}
     </div>
   }>
     {error && <p role="status" className="border-b border-line px-4 py-2 text-sm text-risk-high">{error}</p>}
     {!data && !error && <EmptyState>מחשב את ההקצאה…</EmptyState>}
     {data && <>
       {data.ranked.length ? <ol className="divide-y divide-line">
-        {data.ranked.map((item) => <PlanRow key={item.incidentId} item={item} approving={approving} onApprove={approve} />)}
+        {data.ranked.map((item) => <PlanRow key={item.incidentId} item={item} approving={approving} onApprove={onApprove} />)}
       </ol> : <EmptyState>אין אירועים פעילים עם דירוג מספיק להצעת הקצאה</EmptyState>}
       {data.unranked.length > 0 && <section className="border-t border-line">
         <h3 className="px-4 pt-3 text-sm font-semibold text-brown-ink">אירועים ללא מספיק מידע לדירוג</h3>
         <ul className="divide-y divide-line">
-          {data.unranked.map((item) => <PlanRow key={item.incidentId} item={item} approving={approving} onApprove={approve} />)}
+          {data.unranked.map((item) => <PlanRow key={item.incidentId} item={item} approving={approving} onApprove={onApprove} />)}
         </ul>
       </section>}
       {data.resourcesWithMissingData.length > 0 && <details className="border-t border-line px-4 py-3">
@@ -83,11 +67,11 @@ export function ResourceAllocationPanel({ cityId }: { cityId: string }) {
         {data.resourcesOverCapacity.map((r) => <p key={r.resourceId}>{r.nameHe} · <Num>{r.activeAssignments}</Num> שיבוצים בקיבולת <Num>{r.capacity}</Num></p>)}
       </div>}
     </>}
-    {(role === "city_commander" || role === "admin") && resources.length > 0 && <ResourceStateEditor resources={resources} onSave={refresh} />}
+    {children}
   </Panel>;
 }
 
-function PlanRow({ item, approving, onApprove }: { item: IncidentResourcePlan; approving: string | null; onApprove: (proposal: ResourceProposal) => Promise<void> }) {
+function PlanRow({ item, approving, onApprove }: { item: IncidentResourcePlan; approving: string | null; onApprove?: (proposal: ResourceProposal) => Promise<void> }) {
   return <li>
     <details>
       <summary className="cursor-pointer px-4 py-3 hover:bg-sunken">
@@ -101,7 +85,7 @@ function PlanRow({ item, approving, onApprove }: { item: IncidentResourcePlan; a
         </span>
       </summary>
       <div className="space-y-2 border-t border-line px-4 py-3 text-xs text-ink-2">
-        <Link to={`${incidentPath(item.incidentId)}?tab=tasks`} className="font-semibold underline-offset-4 hover:underline">פתיחת משימות האירוע</Link>
+        {onApprove && <Link to={`${incidentPath(item.incidentId)}?tab=tasks`} className="font-semibold underline-offset-4 hover:underline">פתיחת משימות האירוע</Link>}
         {item.rank === null && <p>הצעה אוטומטית דורשת הערכת סיכון נוספת. <Num>{item.pendingKnown}</Num> דרישות משאב מתועדות ממתינות.</p>}
         {item.activeTaskCount === 0 && <p>אין משימות פעילות מתועדות.</p>}
         {item.activeTaskCount > 0 && !item.pendingKnown && !item.unknownRequirements.length && !item.confirmed.length && <p>המשימות הפעילות אינן דורשות משאב.</p>}
@@ -113,12 +97,12 @@ function PlanRow({ item, approving, onApprove }: { item: IncidentResourcePlan; a
             <p><strong>מוצע</strong> · {proposal.taskTitleHe} · {proposal.resourceNameHe} ({RESOURCE_TYPE_HE[proposal.resourceType]})</p>
             <p className="text-ink-3">{proposal.reasonHe}</p>
           </div>
-          <Button variant="secondary" className="h-8 text-xs" disabled={approving !== null} onClick={() => void onApprove(proposal)}>
+          {onApprove && <Button variant="secondary" className="h-8 text-xs" disabled={approving !== null} onClick={() => void onApprove(proposal)}>
             {approving === proposal.taskId ? "מאשר…" : "אישור שיבוץ"}
-          </Button>
+          </Button>}
         </div>)}
         {item.shortages.map((entry) => <p key={entry.taskId} className="text-brown-ink">
-          <strong>דרישה ללא מענה</strong> · {entry.taskTitleHe} ({entry.requiredTypes.map((type) => RESOURCE_TYPE_HE[type]).join(" או ")}) · {shortageText[entry.reason]}
+          <strong>דרישה ללא מענה</strong> · {entry.taskTitleHe} ({entry.requiredTypes.map((type) => RESOURCE_TYPE_HE[type]).join(" או ")}) · {allocationShortageText[entry.reason]}
         </p>)}
         {item.unknownRequirements.length > 0 && <p className="text-brown-ink">דרישת משאב חסרה במשימות {item.unknownRequirements.map((entry) => entry.taskTitleHe).join(", ")}</p>}
       </div>

@@ -1,5 +1,6 @@
 import type { CityResourceAllocation } from "./allocation.ts";
-import type { CityRiskAssessment, IncidentCriteriaResponse } from "./assessment.ts";
+import type { CascadeServiceDetails, CityRiskAssessment, IncidentCriteriaResponse, IncidentRiskResult } from "./assessment.ts";
+import type { SourceEvidence } from "./sourceEvidence.ts";
 
 export type BriefingSupport = "supported" | "partial" | "insufficient_evidence";
 export type BriefingCandidateKind = "verify" | "coordinate" | "review_allocation" | "technical";
@@ -34,10 +35,18 @@ export interface ExerciseBriefingData {
   status: BriefingSupport;
   generatedAt: string;
   expiresAt: string;
+  revalidatedAt?: string;
   humanReviewRequired: true;
   executionAllowed: false;
   exerciseId?: string;
   revision?: number;
+  eventId?: string;
+  /** Model-local event alias for a report-based demo. The database event UUID stays server-side. */
+  modelEventId?: string;
+  eventFingerprint?: string;
+  updateReasons?: string[];
+  eventAdvice?: IncidentAdviceContext;
+  providerSkipped?: true;
   coverage?: ExerciseRecommendationCoverage;
   recommendations: ExerciseRecommendation[];
   missingInformation: string[];
@@ -67,8 +76,48 @@ export interface DynamicExerciseResponse extends ExerciseBriefingResponse {
   canAddOperations: boolean;
   options: { reports: Array<{ key: string; label: string }>; resources: Array<{ key: string; label: string }> };
   engine: ExerciseBriefingData["engine"];
-  reports: Array<{ id: string; incidentId: string | null; titleHe: string }>;
+  reports: Array<{ id: string; incidentId: string | null; titleHe: string; fusionReasons: string[] }>;
   contradictions: Array<{ id: string; incidentId: string; descriptionHe: string }>;
   candidates: ExerciseCandidateSummary[];
   missingInformation: string[];
+  serviceDetails?: Record<string, CascadeServiceDetails>;
+}
+
+export interface AssessmentRecommendationsResponse extends DynamicExerciseResponse {
+  scope: "synthetic_demo";
+  serviceNames: Record<string, string>;
+}
+
+export interface IncidentAdviceContext {
+  urgency: IncidentRiskResult["band"];
+  coveragePercent: number;
+  services: string[];
+  resources: string[];
+  proposals?: Array<{ candidateId: string; task: string; resource: string }>;
+  sources: SourceEvidence;
+  openConflicts: number;
+}
+
+export interface SyntheticIncidentAdvice {
+  risk: IncidentRiskResult;
+  criteria: IncidentCriteriaResponse;
+  context: IncidentAdviceContext;
+  history: ExerciseBriefingView[];
+  workerStatus: "waiting" | "working" | "failed" | "ready" | "closed" | "expired" | "unconfigured" | "archived";
+  updateReasons: string[];
+  missingInformation: string[];
+  serviceDetails: Record<string, CascadeServiceDetails>;
+  canAddOperations: boolean;
+}
+
+export interface SyntheticIncidentAdviceSummary {
+  incidentId: string;
+  advisory: boolean;
+  titleHe: string;
+  rank: number | null;
+  generatedAt: string | null;
+  current: boolean;
+  count: number;
+  pending: number;
+  firstAction: string | null;
 }

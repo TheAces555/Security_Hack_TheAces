@@ -46,6 +46,31 @@ export interface PossibleServiceImpact {
   backupsOnPath: DocumentedBackup[];
 }
 
+export interface CascadeServiceDetails {
+  nameHe: string;
+  criticality: number | null;
+  backupType: string | null;
+  backupMinutes: number | null;
+}
+
+/** Review priority in the default cascade policy, on the 0–100 scale. */
+export function cascadeReviewPriority(criticality: number | null | undefined, distance: number): number | null {
+  if (criticality == null || !Number.isInteger(criticality) || criticality < 1 || criticality > 5
+    || !Number.isInteger(distance) || distance < 1) return null;
+  return 100 * criticality / 5 / distance;
+}
+
+export function groupPossibleImpacts(impacts: readonly PossibleServiceImpact[]) {
+  return [
+    { depth: 1, items: impacts.filter((item) => item.distance === 1) },
+    { depth: 2, items: impacts.filter((item) => item.distance === 2) },
+    { depth: 3, items: impacts.filter((item) => item.distance >= 3) },
+  ].map(({ depth, items }) => ({ depth, items: items.sort((a, b) =>
+    (cascadeReviewPriority(b.criticality, b.distance) ?? -1) - (cascadeReviewPriority(a.criticality, a.distance) ?? -1)
+    || a.distance - b.distance || a.serviceKey.localeCompare(b.serviceKey)),
+  }));
+}
+
 export interface CascadeCriterion {
   coverage: "missing" | "partial" | "complete";
   missingCatalogueKeys: string[];
@@ -103,6 +128,10 @@ export interface IncidentRiskResult {
   rank: number | null;
 }
 
+export function directRiskServiceKeys(risk: IncidentRiskResult | undefined): string[] {
+  return risk ? [...risk.impacts.verified, ...risk.impacts.reported] : [];
+}
+
 export interface CityRiskAssessment {
   asOf: string;
   active: IncidentRiskResult[];
@@ -111,4 +140,9 @@ export interface CityRiskAssessment {
     weights: RiskWeights;
     changes: Array<{ incidentId: string; baselineRank: number | null; alternativeRank: number | null; baselineScore: number | null; alternativeScore: number | null }>;
   };
+}
+
+/** Risk, temporal and cascade results from the same city snapshot and evaluation time. */
+export interface CityRiskEvaluation extends CityRiskAssessment {
+  incidentCriteria: IncidentCriteriaResponse[];
 }

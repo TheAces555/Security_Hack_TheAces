@@ -1,6 +1,6 @@
 // Server calls for incident handling (Team B routes). The city always comes from the JWT on the
 // server; results arrive back through Realtime into useCityStore, so nothing is updated locally.
-import type { IncidentDetailsResponse, IncidentStatus, Priority, ResourceSuggestion, ResourceType, ServiceStatus, TaskStatus } from "@ccc/shared";
+import type { IncidentDetailsResponse, IncidentStatus, Priority, ResourceType, ServiceStatus, TaskStatus } from "@ccc/shared";
 import { toast } from "../../app/toast.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { expectOwnChange } from "../status/notifications/ownChanges.ts";
@@ -31,9 +31,9 @@ export const handlingApi = {
   setTaskRequirements: (taskId: string, requiredResourceTypes: ResourceType[] | null) => api.post(`/tasks/${id(taskId)}/requirements`, { requiredResourceTypes }),
   assignTask: (taskId: string, resourceId: string | null, proposal?: boolean) => api.post(`/tasks/${id(taskId)}/assign`, { resourceId, proposal }),
   setTaskStatus: (taskId: string, status: TaskStatus) => api.post(`/tasks/${id(taskId)}/status`, { status }),
-  suggest: (taskId: string) => api.get<ResourceSuggestion[]>(`/resources/suggest?taskId=${id(taskId)}`),
   recordResourceState: (resourceId: string, available: boolean | null, assignmentCapacity: number | null) =>
     api.post(`/resources/${id(resourceId)}/allocation-state`, { available, assignmentCapacity }),
   resolveContradiction: (contradictionId: string, note: string) => api.post(`/contradictions/${id(contradictionId)}/resolve`, { note }),
-  setServiceStatus: (key: string, status: ServiceStatus, incidentId?: string) => api.post(`/services/${id(key)}/status`, { status, incidentId }),
+  setServiceStatus: (key: string, status: ServiceStatus, incidentId?: string, verifyImpact?: boolean) =>
+    api.post(`/services/${id(key)}/status`, { status, incidentId, verifyImpact }),
 };

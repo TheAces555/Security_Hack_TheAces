@@ -293,7 +293,9 @@ export interface AdminIncidentRow {
   city_id: string;
   city_name_he: string;
   title_he: string;
+  /** The current MCDM score, using the existing API field name. */
   risk_score: number | null;
+  risk_band: import("./labels.ts").RiskLevel | null;
   status: import("./types.ts").IncidentStatus;
   created_at: string;
 }

@@ -54,6 +54,28 @@ def add_review_guidance(engine):
 
 
 class ServiceTests(unittest.TestCase):
+    def test_revalidation_checks_exact_eligible_passages_without_initialising_gemini(self):
+        case = example()
+        candidate = next(c for c in case["decision"]["candidates"] if c["kind"] == "verify")
+        case["decision"]["candidates"] = [candidate]
+        catalog = build_evidence_catalog(asdict(chunk) for chunk in load_knowledge_file())
+        span = next(span for span in catalog.values() if VERIFY.allows(span.chunk_id, span.quote))
+        citation = {"chunk_id": span.chunk_id, "quote": span.quote}
+        review = {"ineligible_candidate_ids": [], "draft": {
+            "status": "partial", "missing_information": ["פרט חסר בהדגמה"],
+            "recommendations": [{"candidate_id": candidate["candidate_id"], "rationale": "בדיקת מידע", "evidence": [citation]}],
+        }}
+        body = {"case": case, "review": review}
+        factory = Mock(side_effect=AssertionError("Revalidation must run without a provider"))
+        with TestClient(create_app(Settings(TEST_TOKEN), factory)) as client:
+            self.assertEqual(client.post("/v1/revalidate", json=body).status_code, 401)
+            self.assertEqual(client.post("/v1/revalidate", json=body, headers=HEADERS).json(), {"valid": True})
+            citation["quote"] += " Unapproved suffix."
+            self.assertEqual(client.post("/v1/revalidate", json=body, headers=HEADERS).json(), {"valid": False})
+            case["decision"]["synthetic"] = False
+            self.assertEqual(client.post("/v1/revalidate", json=body, headers=HEADERS).status_code, 422)
+        factory.assert_not_called()
+
     def test_authentication_precedes_parsing_and_initialisation(self):
         factory = Mock()
         with TestClient(create_app(Settings(TEST_TOKEN), factory)) as client:

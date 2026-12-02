@@ -41,6 +41,7 @@ const EMPTY: EventFormValues = {
   impactValue: '',
   impactUnit: '',
   impactBasis: '',
+  impactBasisTotal: '',
   description: '',
   affectedServices: [],
   pin: null,
@@ -98,7 +99,10 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }:
     if (ev.currentTarget.querySelector<HTMLInputElement>(`#${CSS.escape(fid('impactValue'))}`)?.validity.badInput) {
       found.impactValue = 'יש להזין כמות תקינה';
     }
-    const firstInvalid = (['title', 'eventType', 'occurredAt', 'observedAt', 'impactValue'] as const).find((k) => found[k]);
+    if (ev.currentTarget.querySelector<HTMLInputElement>(`#${CSS.escape(fid('impactBasisTotal'))}`)?.validity.badInput) {
+      found.impactBasisTotal = 'יש להזין כמות כוללת תקינה';
+    }
+    const firstInvalid = (['title', 'eventType', 'occurredAt', 'observedAt', 'impactValue', 'impactBasisTotal'] as const).find((k) => found[k]);
     setErrors(found);
     if (citySelect && !citySelect.value) {
       setCityMissing(true);
@@ -245,7 +249,7 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }:
                 className={`${inputCls} h-11 border-line text-start sm:max-w-64`}
               />
               <p id={`${fid('occurredAt')}-hint`} className="mt-1 text-xs text-muted">
-                אם מועד ההתחלה אינו ידוע, אפשר להשאיר את השדה ריק.
+                המועד משמש לחישוב תרומת הזמן לסיכון. אם הוא אינו ידוע, אפשר להשאיר את השדה ריק.
               </p>
             </Field>
 
@@ -349,6 +353,9 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }:
                   })}
                 </div>
               )}
+              {values.affectedServices?.includes('power_grid') && <p className="mt-2 text-xs text-brown-ink">
+                הבחירה מקשרת את הדיווח לרשת החשמל העירונית. אם הפגיעה ידועה רק בתוך מבנה, בחרו שירות מקומי מתאים או תעדו את ההיקף שידוע.
+              </p>}
             </fieldset>
 
             <div className="grid gap-5 sm:grid-cols-2">
@@ -361,7 +368,8 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }:
               <SelectField id={fid('impactUnit')} label="יחידת מדידה" value={values.impactUnit} emptyLabel="לא ידועה"
                 options={REPORT_IMPACT_UNITS} labels={REPORT_IMPACT_UNIT_HE} onChange={(unit) => {
                   set('impactUnit', unit);
-                  setErrors((current) => ({ ...current, impactValue: undefined }));
+                  set('impactBasisTotal', '');
+                  setErrors((current) => ({ ...current, impactValue: undefined, impactBasisTotal: undefined }));
                 }} />
             </div>
 
@@ -369,6 +377,16 @@ export function AddEventModal({ serviceOptions, onClose, onSubmit, citySelect }:
               <input id={fid('impactBasis')} value={values.impactBasis} onChange={(e) => set('impactBasis', e.target.value)}
                 maxLength={200} placeholder="לדוגמה: חיבורי מים בשכונה א׳, אם ידוע" className={`${inputCls} h-11 border-line`} />
             </Field>
+
+            {values.impactUnit && values.impactUnit !== 'PERCENT' && (
+              <Field id={fid('impactBasisTotal')} label="כמות כוללת בבסיס ההשוואה" error={errors.impactBasisTotal}>
+                <input id={fid('impactBasisTotal')} type="number" min={0} step="any" inputMode="decimal"
+                  value={values.impactBasisTotal} onChange={(e) => set('impactBasisTotal', e.target.value)}
+                  placeholder="באותה יחידת מדידה, אם ידועה"
+                  aria-invalid={!!errors.impactBasisTotal} aria-describedby={errors.impactBasisTotal ? `${fid('impactBasisTotal')}-err` : undefined}
+                  className={`${inputCls} h-11 border-line`} />
+              </Field>
+            )}
 
             <Field id={fid('description')} label="תיאור">
               {/* Mic button dictates Hebrew speech into the field (where the browser supports it). */}

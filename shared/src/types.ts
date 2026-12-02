@@ -211,6 +211,7 @@ export interface Incident {
   domains: Domain[];
   correlation_reasons: string[];
   affected_service_keys: string[];
+  /** Legacy persistence fields. Live assessment is returned by the assessment API. */
   risk_score: number | null;
   risk_breakdown: RiskBreakdown;
   trend: Trend;

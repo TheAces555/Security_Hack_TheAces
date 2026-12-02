@@ -1,13 +1,23 @@
 import { useMemo } from "react";
+import { Navigate, useSearchParams } from "react-router";
 import { useCityStore } from "../../app/store.ts";
 import { EmptyState, PageHeader, Panel, ServiceStatusMark } from "../../app/ui.tsx";
 import { Num } from "../../lib/format.tsx";
 import { RiskPriorityPanel } from "./RiskPriorityPanel.tsx";
 import { ResourceAllocationPanel } from "./ResourceAllocationPanel.tsx";
-import { ExerciseBriefingPanel } from "./ExerciseBriefingPanel.tsx";
 
 /** Assessment with calculated prioritisation, headline figures and service status. */
 export function AssessmentPage() {
+  const [params] = useSearchParams();
+  if (params.get("data") === "demo") return <Navigate to="/incident?data=demo" replace />;
+
+  return <div className="flex flex-col gap-5 p-6">
+    <PageHeader title="הערכת מצב" />
+    <OperationalAssessment />
+  </div>;
+}
+
+function OperationalAssessment() {
   const { city, incidents, serviceNodes, tasks, contradictions, briefings } = useCityStore();
   const briefing = useMemo(() => briefings.filter((item) => !item.payload.exerciseAi)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0], [briefings]);
@@ -20,9 +30,7 @@ export function AssessmentPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-5 p-6">
-      <PageHeader title="הערכת מצב" />
-
+    <>
       <dl className="grid grid-cols-2 rounded-lg border border-line bg-surface md:grid-cols-4">
         {figures.map((f) => (
           <div key={f.label} className="border-line px-5 py-4 [&:not(:last-child)]:border-e">
@@ -32,12 +40,11 @@ export function AssessmentPage() {
         ))}
       </dl>
 
-      {city && <RiskPriorityPanel key={city.id} cityId={city.id} />}
-      {city && <ResourceAllocationPanel key={`allocation-${city.id}`} cityId={city.id} />}
-      {city && <ExerciseBriefingPanel key={`exercise-${city.id}`} />}
+      {city && <RiskPriorityPanel key={city.id} />}
+      {city && <ResourceAllocationPanel key={`allocation-${city.id}`} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <Panel title="תדריך אחרון" action={briefing && <span className="text-xs text-ink-3">{briefing.generated_by === "AI" ? "נוצר בבינה מלאכותית" : "נוצר לפי כללים"}</span>}>
+        <Panel title="תדריך שמור" action={briefing && <span className="text-xs text-ink-3">{briefing.generated_by === "AI" ? "נוצר בבינה מלאכותית" : "נוצר לפי כללים"}</span>}>
           {!briefing ? (
             <EmptyState>עדיין אין תדריך</EmptyState>
           ) : (
@@ -45,7 +52,7 @@ export function AssessmentPage() {
               <p className="text-base">{briefing.payload.summary_he}</p>
               <Section title="עובדות" items={briefing.payload.facts?.map((f) => f.text_he)} />
               <Section title="הנחות שלא אומתו" items={briefing.payload.assumptions?.map((f) => f.text_he)} />
-              <Section title="תחזית" items={briefing.payload.predictions?.map((p) => `בעוד ${p.in_minutes} דק׳: ${p.text_he}`)} />
+              <Section title="תחזית שנשמרה בתדריך" items={briefing.payload.predictions?.map((p) => `בעוד ${p.in_minutes} דק׳: ${p.text_he}`)} />
             </div>
           )}
         </Panel>
@@ -62,7 +69,7 @@ export function AssessmentPage() {
           </ul>
         </Panel>
       </div>
-    </div>
+    </>
   );
 }
 

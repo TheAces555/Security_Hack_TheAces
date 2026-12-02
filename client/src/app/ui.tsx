@@ -1,7 +1,7 @@
 /** Shared UI primitives. Teams compose screens from these and the theme tokens. */
 import clsx from "clsx";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { RISK_LEVEL_HE, SERVICE_STATUS_HE, riskLevel, type RiskLevel, type ServiceStatus } from "@ccc/shared";
+import { RISK_LEVEL_HE, SERVICE_STATUS_HE, type RiskLevel, type ServiceStatus } from "@ccc/shared";
 import { Num } from "../lib/format.tsx";
 
 const RISK_STYLE: Record<RiskLevel, { bg: string; glyph: string }> = {
@@ -11,9 +11,11 @@ const RISK_STYLE: Record<RiskLevel, { bg: string; glyph: string }> = {
   low: { bg: "bg-risk-low", glyph: "נ" },
 };
 
+const riskNumber = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
+export const formatRiskValue = (value: number) => riskNumber.format(value);
+
 /** Risk level as a square with a Hebrew initial (ק/ג/ב/נ), never colour alone. */
-export function RiskGlyph({ score, size = "md" }: { score: number; size?: "sm" | "md" }) {
-  const level = riskLevel(score);
+export function RiskGlyph({ level, size = "md" }: { level: RiskLevel; size?: "sm" | "md" }) {
   return (
     <span
       role="img"
@@ -31,13 +33,13 @@ export function RiskGlyph({ score, size = "md" }: { score: number; size?: "sm" |
 }
 
 /** Score + level, e.g. [ק] 84 קריטי */
-export function RiskScore({ score }: { score: number | null }) {
-  if (score === null) return <span className="text-xs text-ink-3">ציון לא ידוע</span>;
+export function RiskScore({ score, band }: { score: number | null; band: RiskLevel | null }) {
+  if (score === null || band === null) return <span className="text-xs text-ink-3">ציון לא ידוע</span>;
   return (
     <span className="inline-flex items-center gap-2">
-      <RiskGlyph score={score} size="sm" />
-      <Num className="font-semibold text-ink">{score}</Num>
-      <span className="text-xs text-ink-3">{RISK_LEVEL_HE[riskLevel(score)]}</span>
+      <RiskGlyph level={band} size="sm" />
+      <Num className="font-semibold text-ink">{formatRiskValue(score)}</Num>
+      <span className="text-xs text-ink-3">{RISK_LEVEL_HE[band]}</span>
     </span>
   );
 }

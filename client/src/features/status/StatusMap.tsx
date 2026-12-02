@@ -2,9 +2,9 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect } from "react";
 import { CircleMarker, MapContainer, TileLayer, useMap } from "react-leaflet";
-import { riskLevel, type City, type Incident, type Report, type ServiceNode } from "@ccc/shared";
+import { directRiskServiceKeys, type City, type Incident, type IncidentRiskResult, type Report, type RiskDisplayLevel, type ServiceNode } from "@ccc/shared";
 
-export type MapSeverity = ReturnType<typeof riskLevel>;
+export type MapSeverity = RiskDisplayLevel;
 
 /** Same hues as the status screen, with a neutral colour for missing scores. */
 export const SEVERITY_HEX: Record<MapSeverity, string> = { critical: "#c8442c", high: "#e07b39", medium: "#9a7656", low: "#6fa3c0", unknown: "#6b7770" };
@@ -13,6 +13,7 @@ const SEVERITY_RADIUS: Record<MapSeverity, number> = { critical: 18, high: 15, m
 export interface PlacedIncident {
   incident: Incident;
   severity: MapSeverity;
+  rank: number | null;
   at: [number, number];
   /** true when the point comes from a reported location, false when it is the first affected service. */
   reported: boolean;
@@ -22,16 +23,17 @@ export interface PlacedIncident {
  * Where to draw an incident: the average of its reports' pinned locations when any reporter gave one,
  * else its first affected service on the map. null when neither exists.
  */
-export function placeIncident(i: Incident, reports: Report[], nodeByKey: Map<string, ServiceNode>): PlacedIncident | null {
+export function placeIncident(i: Incident, reports: Report[], nodeByKey: Map<string, ServiceNode>, risk: IncidentRiskResult | undefined): PlacedIncident | null {
   const pins = reports.filter((r) => r.incident_id === i.id && !r.is_duplicate && r.lat != null && r.lng != null);
-  const severity = riskLevel(i.risk_score);
+  const severity = risk?.band ?? "unknown";
+  const rank = risk?.rank ?? null;
   if (pins.length) {
     const lat = pins.reduce((s, r) => s + r.lat!, 0) / pins.length;
     const lng = pins.reduce((s, r) => s + r.lng!, 0) / pins.length;
-    return { incident: i, severity, at: [lat, lng], reported: true };
+    return { incident: i, severity, rank, at: [lat, lng], reported: true };
   }
-  const anchor = i.affected_service_keys.map((k) => nodeByKey.get(k)).find(Boolean);
-  return anchor ? { incident: i, severity, at: [anchor.lat, anchor.lng], reported: false } : null;
+  const anchor = directRiskServiceKeys(risk).map((k) => nodeByKey.get(k)).find(Boolean);
+  return anchor ? { incident: i, severity, rank, at: [anchor.lat, anchor.lng], reported: false } : null;
 }
 
 /** Re-frames the map on the visible incidents whenever the filter changes. */
@@ -61,7 +63,7 @@ export function StatusMap({ city, placed, fitKey, onSelect }: { city: City; plac
       />
       <FitToIncidents points={placed.map((p) => p.at)} fitKey={fitKey} fallback={{ center: [city.center_lat, city.center_lng], zoom: city.default_zoom }} />
       {/* Lower severities first so critical rings sit on top. */}
-      {[...placed].sort((a, b) => (a.incident.risk_score ?? -1) - (b.incident.risk_score ?? -1)).map((p) => (
+      {[...placed].sort((a, b) => (b.rank ?? Number.MAX_SAFE_INTEGER) - (a.rank ?? Number.MAX_SAFE_INTEGER)).map((p) => (
         <CircleMarker
           key={p.incident.id}
           center={p.at}

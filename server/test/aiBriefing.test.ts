@@ -7,6 +7,8 @@ import { validateDecisionResponse } from "../src/ai/decisionResponse.ts";
 import { isBriefingCurrent } from "../src/ai/briefingStore.ts";
 import { requestDecision } from "../src/ai/pythonClient.ts";
 import { dynamicDecisionCase, exerciseRowSchema } from "../src/ai/dynamicExercise.ts";
+import { assessmentDemoSeed, ASSESSMENT_DEMO_MODEL_ID } from "../src/ai/assessmentDemo.ts";
+import { buildIncidentAdviceSnapshot } from "../src/ai/incidentAdviceSnapshot.ts";
 
 const input = buildDecisionCase();
 const decision = input.request.decision;
@@ -233,5 +235,24 @@ describe("exercise decision contract", () => {
     expect(result).toMatchObject({ mode: "mock", status: "partial" });
     expect(result.coverage.withoutEvidence.some((item) => item.candidateId.startsWith("review-"))).toBe(true);
     expect(result.recommendations.map((item) => item.kind)).toContain("verify");
+  }, 25_000);
+
+  it.runIf(Boolean(process.env.CRISISMIND_TEST_PYTHON))("validates RAG citations for the initial assessment demo", async () => {
+    const fixture = dynamicDecisionCase({ ...assessmentDemoSeed("fixture-city"), id: ASSESSMENT_DEMO_MODEL_ID });
+    const originalEngine = structuredClone(fixture.engine);
+    const result = await requestDecision(fixture, settings, pythonProbe("valid", fixture));
+    expect(result.mode).toBe("mock");
+    expect(result.recommendations.some(({ citations }) => citations.length > 0)).toBe(true);
+    expect(fixture.engine).toEqual(originalEngine);
+  }, 25_000);
+
+  it.runIf(Boolean(process.env.CRISISMIND_TEST_PYTHON))("validates event-scoped recommendations without changing the global ranking", async () => {
+    const snapshot = buildIncidentAdviceSnapshot(assessmentDemoSeed("fixture-city"));
+    const event = snapshot.events.find((item) => item.id === "E-R1")!;
+    const fixture = event.decision();
+    const result = await requestDecision(fixture, settings, pythonProbe("valid", fixture));
+    expect(result.recommendations.length).toBeGreaterThan(0);
+    expect(result.recommendations.every((item) => item.eventIds.includes(event.id) && item.citations.length > 0)).toBe(true);
+    expect(fixture.request.decision.ranking.find((item) => item.event_id === event.id)?.rank).toBe(event.risk.rank);
   }, 25_000);
 });

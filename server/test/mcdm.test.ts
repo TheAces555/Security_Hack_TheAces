@@ -36,6 +36,17 @@ describe("weighted-sum assessment", () => {
     ]);
   });
 
+  it("returns the temporal and cascade evidence from the same evaluation as the ranking", () => {
+    const evaluation = assessCityRisk(snapshot());
+    expect(evaluation.incidentCriteria).toHaveLength(1);
+    expect(evaluation.incidentCriteria[0]).toMatchObject({ incidentId: "a", asOf: evaluation.asOf,
+      temporal: { score: 50, elapsedMinutes: 60 }, cascade: { possibleServiceCount: 2, farthestHop: 2 } });
+    expect(evaluation.incidentCriteria[0]?.cascade.possible.map(({ path }) => path)).toEqual([
+      ["power", "a_mid"], ["power", "a_mid", "a_leaf"],
+    ]);
+    expect(evaluation.active[0]?.criteria.find(({ key }) => key === "time")?.value).toBe(evaluation.incidentCriteria[0]?.temporal.score);
+  });
+
   it("reports a distinct partial estimate, weighted coverage, unknown values, and a full-risk range", () => {
     const result = assessed({
       catalogueKeys: [...graph.map((service) => service.key), "missing"],

@@ -3,6 +3,7 @@ import type { BriefingCandidateKind, Report, ReportedSource, ReportEventType } f
 import { calculateExercise, evaluateExercise, EXERCISE_PROVENANCE } from "./exerciseScenario.ts";
 
 export const DYNAMIC_EXERCISE_PROVENANCE = "catalogued-synthetic-exercise-v1";
+export const INCIDENT_WORKFLOW_PROVENANCE = "incident-workflow-v1";
 
 const eventTypes = {
   CYBER: "cyber_incident", POWER: "power_outage", WATER: "water_failure", COMMUNICATIONS: "communication_failure",
@@ -31,9 +32,13 @@ function mapped<T extends object>(mapping: T, key: PropertyKey | null): T[keyof 
 }
 const normalised = (score: number | null) => score === null ? null : score / 100;
 
+export type PreparedDecisionContext = Omit<ReturnType<typeof evaluateExercise>, "matches"> & {
+  matches: Array<{ reportId: string; incidentId: string; reasons: string[]; created?: boolean }>;
+};
+
 /** The core Python schema stays unchanged. Structured context travels in FusionFinding.summary. */
-export function adaptExercise(exercise: ReturnType<typeof evaluateExercise>,
-  provenance: typeof EXERCISE_PROVENANCE | typeof DYNAMIC_EXERCISE_PROVENANCE = EXERCISE_PROVENANCE) {
+export function adaptExercise(exercise: PreparedDecisionContext,
+  provenance: typeof EXERCISE_PROVENANCE | typeof DYNAMIC_EXERCISE_PROVENANCE | typeof INCIDENT_WORKFLOW_PROVENANCE = EXERCISE_PROVENANCE) {
   const { incidents, reports, matches, contradictions, risk, allocation, criteria, tasks, resources, nodes, scenarioId } = exercise;
   const eventIds = incidents.map((incident) => incident.id);
   const ranking = risk.active.flatMap((incident) => incident.rank === null || incident.score === null ? [] : [{

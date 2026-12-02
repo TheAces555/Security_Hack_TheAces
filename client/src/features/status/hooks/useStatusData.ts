@@ -16,7 +16,7 @@ export type NewEventValues = Omit<NewEventInput, 'cityCode'>;
  * from the JWT; the result comes back over Realtime, so there is no local optimistic state.
  */
 export function useStatusData() {
-  const { city, status, error, incidents, reports, serviceNodes, resources, tasks, briefings, contradictions } = useCityStore();
+  const { city, status, error, incidents, reports, serviceNodes, resources, tasks, riskByIncident, contradictions } = useCityStore();
 
   // Changes only at midnight, so "today" counters reset without re-deriving every minute.
   const dayStart = startOfDay(new Date(useNow(60_000)));
@@ -35,11 +35,11 @@ export function useStatusData() {
     const teams = teamsByIncident(tasks, resources);
     const contradicted = incidentsWithOpenContradiction(contradictions);
     const events = incidents
-      .map((i) => toEvent(i, city, byIncident, nodeName, teams, contradicted))
+      .map((i) => toEvent(i, city, byIncident, nodeName, teams, contradicted, riskByIncident.get(i.id)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const overview = toOverview(city, incidents, serviceNodes, briefings, averageResponseTime(events, today));
+    const overview = toOverview(city, incidents, serviceNodes, riskByIncident, averageResponseTime(events, today));
     return { events, overview, summary: computeSummary(events, today) };
-  }, [city, incidents, reports, serviceNodes, resources, tasks, briefings, contradictions, today]);
+  }, [city, incidents, reports, serviceNodes, resources, tasks, riskByIncident, contradictions, today]);
 
   const updateEventStatus = useCallback(async (id: string, next: EventStatus, note?: string) => {
     expectOwnChange(id);
