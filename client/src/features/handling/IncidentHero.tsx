@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Check, Minus, TrendingDown, TrendingUp, UserRound } from "lucide-react";
-import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, TREND_HE, riskLevel, type Incident, type IncidentDetailsResponse, type IncidentStatus, type Trend } from "@ccc/shared";
+import { HANDLING_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, TREND_HE, handlingStatus, riskLevel, type Incident, type IncidentDetailsResponse, type IncidentStatus, type Trend } from "@ccc/shared";
 import { Button } from "../../app/ui.tsx";
 import { formatDateTime } from "../../lib/format.tsx";
 import { handlingApi, run } from "./actions.ts";
@@ -45,14 +45,14 @@ function RiskDial({ score }: { score: number | null }) {
 }
 
 /**
- * The incident's progress as a four-step track. Commanders move it by clicking a step;
+ * The incident's progress as a three-step track (התקבל → בטיפול → טופל). Commanders move it by clicking a step;
  * the last step ("טופל") opens the closing checklist instead of closing right away.
  */
 function StatusTrack({ status, editable, onPick }: { status: IncidentStatus; editable: boolean; onPick: (s: IncidentStatus) => void }) {
-  const current = INCIDENT_STATUSES.indexOf(status);
+  const current = HANDLING_STATUSES.indexOf(handlingStatus(status));
   return (
-    <ol className="grid grid-cols-4" aria-label="שלב הטיפול באירוע">
-      {INCIDENT_STATUSES.map((s, i) => {
+    <ol className="grid grid-cols-3" aria-label="שלב הטיפול באירוע">
+      {HANDLING_STATUSES.map((s, i) => {
         const done = i < current;
         const here = i === current;
         return (

@@ -32,12 +32,15 @@ function typeOf(r: RepeatingInput): { key: string; he: string } {
   return { key: "OTHER", he: REPORT_EVENT_TYPE_HE.OTHER };
 }
 
-/** Types in the trend among reports received at or after `since` (ms epoch, start of today); latest burst first. */
-export function findRepeatingTrends(reports: readonly RepeatingInput[], since: number): RepeatingTrend[] {
+/**
+ * Types in the trend among reports received between `since` and `until` (ms epoch, both inclusive; the screens
+ * pass the start of today and no end, a PDF report passes its date range). Latest burst first.
+ */
+export function findRepeatingTrends(reports: readonly RepeatingInput[], since: number, until = Infinity): RepeatingTrend[] {
   const byType = new Map<string, { typeHe: string; items: { r: RepeatingInput; at: number }[] }>();
   for (const r of reports) {
     const at = Date.parse(r.created_at);
-    if (!(at >= since)) continue;
+    if (!(at >= since && at <= until)) continue;
     const t = typeOf(r);
     const bucket = byType.get(t.key) ?? { typeHe: t.he, items: [] };
     bucket.items.push({ r, at });

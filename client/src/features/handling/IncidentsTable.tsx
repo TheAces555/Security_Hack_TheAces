@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { ArrowDownUp, ChevronDown, ChevronLeft, ChevronUp, ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { Link } from "react-router";
-import { INCIDENT_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, riskLevel, type Incident, type IncidentStatus } from "@ccc/shared";
+import { HANDLING_STATUSES, INCIDENT_STATUS_HE, RISK_LEVEL_HE, handlingStatus, riskLevel, type HandlingStatus, type Incident, type IncidentStatus } from "@ccc/shared";
 import { incidentPath } from "../../app/nav.ts";
 import { useCityStore } from "../../app/store.ts";
 import { EmptyState, RiskGlyph } from "../../app/ui.tsx";
@@ -16,7 +16,7 @@ interface SortState {
   key: SortKey;
   dir: SortDir;
 }
-type StatusFilter = "open" | "all" | IncidentStatus;
+type StatusFilter = "open" | "all" | HandlingStatus;
 
 /** The direction each column starts in when picked: worst, newest and most-affected first. */
 const FIRST_DIR: Record<SortKey, SortDir> = { title: "asc", services: "desc", risk: "desc", status: "asc", created: "desc", updated: "desc" };
@@ -37,7 +37,7 @@ const COMPARE: Record<SortKey, (a: Row, b: Row) => number> = {
   title: (a, b) => he.compare(a.incident.title_he, b.incident.title_he),
   services: (a, b) => a.services.length - b.services.length || he.compare(a.services.join(","), b.services.join(",")),
   risk: (a, b) => (a.incident.risk_score ?? -1) - (b.incident.risk_score ?? -1),
-  status: (a, b) => INCIDENT_STATUSES.indexOf(a.incident.status) - INCIDENT_STATUSES.indexOf(b.incident.status),
+  status: (a, b) => HANDLING_STATUSES.indexOf(handlingStatus(a.incident.status)) - HANDLING_STATUSES.indexOf(handlingStatus(b.incident.status)),
   created: (a, b) => a.incident.created_at.localeCompare(b.incident.created_at),
   updated: (a, b) => a.incident.updated_at.localeCompare(b.incident.updated_at),
 };
@@ -79,7 +79,7 @@ export function IncidentsTable() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list: Row[] = incidents
-      .filter((i) => (filter === "all" ? true : filter === "open" ? i.status !== "RESOLVED" : i.status === filter))
+      .filter((i) => (filter === "all" ? true : filter === "open" ? i.status !== "RESOLVED" : handlingStatus(i.status) === filter))
       .map((i) => ({ incident: i, services: i.affected_service_keys.map((k) => serviceName.get(k) ?? k) }))
       .filter((r) => !q || [r.incident.title_he, ...r.services].join(" ").toLowerCase().includes(q));
     return sortRows(list, sort);
@@ -114,7 +114,7 @@ export function IncidentsTable() {
             </label>
             <select id={filterId} value={filter} onChange={(e) => setFilter(e.target.value as StatusFilter)} className={fieldSm}>
               <option value="open">פתוחים</option>
-              {INCIDENT_STATUSES.map((s) => (
+              {HANDLING_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {INCIDENT_STATUS_HE[s]}
                 </option>

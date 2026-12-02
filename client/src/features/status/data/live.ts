@@ -19,14 +19,13 @@ import { parseLocalDateTime } from '../utils/validation';
 export const STATUS_FROM_DB: Record<IncidentStatus, EventStatus> = {
   OPEN: 'received',
   IN_TREATMENT: 'in_progress',
-  CONTAINED: 'monitoring',
+  CONTAINED: 'in_progress', // no longer offered; shown as being handled
   RESOLVED: 'resolved',
 };
 
 export const STATUS_TO_DB: Record<EventStatus, IncidentStatus> = {
   received: 'OPEN',
   in_progress: 'IN_TREATMENT',
-  monitoring: 'CONTAINED',
   resolved: 'RESOLVED',
 };
 

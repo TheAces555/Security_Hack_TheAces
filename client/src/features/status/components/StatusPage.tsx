@@ -16,6 +16,9 @@ import { ResolveDialog } from './ResolveDialog';
 import { MapView } from './MapView';
 import { STATUS_VIEWS, StatusNav, VIEW_META, type StatusView } from './StatusNav';
 import { OverviewView } from './StatusViews';
+import { PrintReport } from './PrintReport';
+import { ReportDialog, type ReportKind } from './ReportDialog';
+import type { ReportRange } from '../utils/reportData';
 import { ToastProvider, useToast } from './Toasts';
 
 const RELATIVE_TIME_REFRESH_MS = 30_000;
@@ -37,6 +40,8 @@ function StatusScreen() {
   const toast = useToast();
   const openIncident = useOpenIncident();
   const [modalOpen, setModalOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [printing, setPrinting] = useState<{ kind: ReportKind; range: ReportRange } | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [closing, setClosing] = useState<CrisisEvent | null>(null);
   const [quickId, setQuickId] = useState<string | null>(null);
@@ -111,6 +116,7 @@ function StatusScreen() {
           view={view}
           counts={{ events: activeEvents.length, critical: data.summary.critical }}
           onAddEvent={() => setModalOpen(true)}
+          onReport={() => setReportOpen(true)}
         />
 
         <section className="flex min-w-0 flex-1 flex-col gap-4" aria-labelledby="status-view-title">
@@ -164,6 +170,27 @@ function StatusScreen() {
           serviceOptions={data.serviceOptions}
           cityCenter={data.city ? { lat: data.city.center_lat, lng: data.city.center_lng, zoom: data.city.default_zoom } : null}
           onClose={() => setModalOpen(false)} onSubmit={handleCreate} />
+      )}
+
+      {reportOpen && (
+        <ReportDialog
+          onClose={() => setReportOpen(false)}
+          onCreate={(kind, range) => {
+            setReportOpen(false);
+            setPrinting({ kind, range });
+          }}
+        />
+      )}
+      {printing && data.city && (
+        <PrintReport
+          kind={printing.kind}
+          range={printing.range}
+          city={data.city}
+          incidents={incidents}
+          reports={reports}
+          serviceNodes={serviceNodes}
+          onDone={() => setPrinting(null)}
+        />
       )}
     </div>
   );

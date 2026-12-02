@@ -2,7 +2,6 @@ import {
   Activity,
   CircleCheck,
   CircleExclamationPoint,
-  Eye,
   Inbox,
   Info,
   OctagonExclamationPoint,
@@ -85,11 +84,10 @@ interface StatusMeta {
 export const STATUS_META: Record<EventStatus, StatusMeta> = {
   received: { label: 'התקבל', icon: Inbox, tone: 'text-sky-ink', dot: 'bg-sky' },
   in_progress: { label: 'בטיפול', icon: Activity, tone: 'text-sage-ink', dot: 'bg-sage' },
-  monitoring: { label: 'בבקרה', icon: Eye, tone: 'text-brown-ink', dot: 'bg-brown' },
   resolved: { label: 'טופל', icon: CircleCheck, tone: 'text-forest', dot: 'bg-forest' },
 };
 
-export const STATUSES: EventStatus[] = ['received', 'in_progress', 'monitoring', 'resolved'];
+export const STATUSES: EventStatus[] = ['received', 'in_progress', 'resolved'];
 
 /** Attack types in the commander's language: what happened, never raw IPs or malware names. */
 export const ATTACK_TYPES = [

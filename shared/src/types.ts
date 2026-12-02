@@ -70,6 +70,13 @@ export type Trend = (typeof TRENDS)[number];
 
 export const INCIDENT_STATUSES = ["OPEN", "IN_TREATMENT", "CONTAINED", "RESOLVED"] as const;
 export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+/**
+ * The handling states people choose and see: התקבל, בטיפול, טופל. CONTAINED stays valid in the database
+ * (older rows, exercises) but is shown, filtered and counted as IN_TREATMENT.
+ */
+export const HANDLING_STATUSES = ["OPEN", "IN_TREATMENT", "RESOLVED"] as const;
+export type HandlingStatus = (typeof HANDLING_STATUSES)[number];
+export const handlingStatus = (s: IncidentStatus): HandlingStatus => (s === "CONTAINED" ? "IN_TREATMENT" : s);
 
 export const RESOURCE_TYPES = ["FIELD_TEAM", "CYBER_TEAM", "GENERATOR", "POLICE_UNIT", "TECHNICIAN", "AMBULANCE"] as const;
 export type ResourceType = (typeof RESOURCE_TYPES)[number];

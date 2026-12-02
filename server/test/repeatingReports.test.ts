@@ -60,6 +60,12 @@ describe("findRepeatingTrends (3+ reports of one type within 15 minutes, any tim
     expect(findRepeatingTrends(reports, DAY)).toHaveLength(0);
   });
 
+  it("only counts reports up to `until` when a range has an end", () => {
+    const reports = ["10:00", "10:05", "10:10"].map((t) => r(t, "WATER"));
+    expect(findRepeatingTrends(reports, DAY, Date.parse(at("10:10")))).toHaveLength(1);
+    expect(findRepeatingTrends(reports, DAY, Date.parse(at("10:09")))).toHaveLength(0);
+  });
+
   it("orders types by their latest report, newest first", () => {
     const reports = [...["09:00", "09:01", "09:02"].map((t) => r(t, "WATER")), ...["11:00", "11:01", "11:02"].map((t) => r(t, "FIRE"))];
     expect(findRepeatingTrends(reports, DAY).map((t) => t.typeKey)).toEqual(["FIRE", "WATER"]);

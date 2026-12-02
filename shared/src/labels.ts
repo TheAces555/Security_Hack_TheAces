@@ -60,9 +60,10 @@ export const REPORT_IMPACT_UNIT_HE: Record<ReportImpactUnit, string> = {
 };
 
 export const INCIDENT_STATUS_HE: Record<IncidentStatus, string> = {
-  OPEN: "פתוח",
+  OPEN: "התקבל",
   IN_TREATMENT: "בטיפול",
-  CONTAINED: "נבלם",
+  // Not offered any more: shown as being handled (see HANDLING_STATUSES).
+  CONTAINED: "בטיפול",
   RESOLVED: "טופל",
 };
 
