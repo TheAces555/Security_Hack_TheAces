@@ -6,10 +6,10 @@ export type StatusView = 'overview' | 'events' | 'map';
 
 export const STATUS_VIEWS: StatusView[] = ['overview', 'events', 'map'];
 
-export const VIEW_META: Record<StatusView, { label: string; icon: LucideIcon; description: string }> = {
-  overview: { label: 'סקירה', icon: LayoutDashboard, description: 'מה קורה עכשיו ומה דורש תשומת לב' },
-  events: { label: 'אירועים פעילים', icon: ListChecks, description: 'כל האירועים שממתינים לטיפול או בטיפול' },
-  map: { label: 'מפת העיר', icon: MapIcon, description: 'שירותי העיר והאירועים הפתוחים על המפה' },
+export const VIEW_META: Record<StatusView, { label: string; icon: LucideIcon }> = {
+  overview: { label: 'סקירה', icon: LayoutDashboard },
+  events: { label: 'אירועים פעילים', icon: ListChecks },
+  map: { label: 'מפת העיר', icon: MapIcon },
 };
 
 export interface NavCounts {

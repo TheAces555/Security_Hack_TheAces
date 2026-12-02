@@ -118,7 +118,6 @@ function StatusScreen() {
             <h1 id="status-view-title" className="text-2xl font-semibold tracking-tight text-ink">
               {meta.label}
             </h1>
-            <p className="mt-1 text-sm text-muted">{meta.description}</p>
           </header>
 
           {data.error ? (
