@@ -52,8 +52,8 @@ function Field({ label, optional, children }: { label: string; optional?: boolea
 
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-1 flex-col gap-0.5 rounded-lg border border-line bg-surface px-4 py-3">
-      <Num className="text-2xl font-semibold leading-none text-ink">{value}</Num>
+    <div className="min-w-[88px] flex-1 rounded-lg border border-line bg-surface px-3 py-2 sm:px-4 sm:py-3">
+      <Num className="mb-0.5 block text-xl font-semibold leading-none text-ink sm:text-2xl">{value}</Num>
       <span className="text-xs text-ink-3">{label}</span>
     </div>
   );
@@ -107,7 +107,7 @@ export function AgencyPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 p-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-3 sm:gap-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">דיווח על אירוע</h1>
@@ -115,7 +115,7 @@ export function AgencyPage() {
             {me?.agency?.name_he} <Num className="font-mono text-xs text-ink-3">{me?.agency?.agency_code}</Num>
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-2 sm:gap-3">
           <StatTile label="סה״כ דיווחים" value={stats.total} />
           <StatTile label="ממתינים לשיוך" value={stats.pending} />
           <StatTile label="שויכו לאירוע" value={stats.matched} />
@@ -187,13 +187,16 @@ export function AgencyPage() {
 interface DictationResultEvent {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
 }
+interface DictationErrorEvent {
+  error: string;
+}
 interface DictationRecognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   onresult: ((e: DictationResultEvent) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: DictationErrorEvent) => void) | null;
   start(): void;
   stop(): void;
 }
@@ -203,6 +206,16 @@ function getDictationCtor(): DictationCtor | null {
   const w = window as unknown as { SpeechRecognition?: DictationCtor; webkitSpeechRecognition?: DictationCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
+
+/** Web Speech API error codes → a Hebrew explanation people can act on. */
+const DICTATION_ERROR_HE: Record<string, string> = {
+  "not-allowed": "הגישה למיקרופון נחסמה. אשרו הרשאת מיקרופון בהגדרות הדפדפן לאתר הזה ונסו שוב.",
+  "service-not-allowed": "הגישה למיקרופון נחסמה. אשרו הרשאת מיקרופון בהגדרות הדפדפן לאתר הזה ונסו שוב.",
+  "no-speech": "לא זוהה דיבור. נסו שוב ודברו מיד אחרי הלחיצה.",
+  "audio-capture": "לא נמצא מיקרופון במכשיר.",
+  network: "אין חיבור רשת לשירות התמלול. בדקו את החיבור לאינטרנט ונסו שוב.",
+  "language-not-supported": "השפה העברית אינה נתמכת בדפדפן הזה.",
+};
 
 /** Textarea with an optional mic button that dictates Hebrew speech into it (Web Speech API; hidden where unsupported). */
 function DictationTextarea({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange">) {
@@ -229,11 +242,21 @@ function DictationTextarea({ value, onChange, ...rest }: { value: string; onChan
       if (text) onChange(value ? `${value} ${text}` : text);
     };
     rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onerror = (e) => {
+      setListening(false);
+      toast(DICTATION_ERROR_HE[e.error] ?? `התמלול נכשל (${e.error})`, { tone: "error" });
+    };
     recognitionRef.current = rec;
-    rec.start();
-    setListening(true);
+    try {
+      rec.start();
+      setListening(true);
+    } catch {
+      // start() throws if a recognition is already running (e.g. a leftover instance); surface it instead of failing silently.
+      toast("לא ניתן להפעיל תמלול קולי כרגע. נסו שוב.", { tone: "error" });
+    }
   }
+
+  useEffect(() => () => recognitionRef.current?.stop(), []);
 
   return (
     <div className="relative">
@@ -241,7 +264,7 @@ function DictationTextarea({ value, onChange, ...rest }: { value: string; onChan
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 pe-10 text-ink focus:border-green-ink focus:outline-none"
+        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 pe-11 text-ink focus:border-green-ink focus:outline-none"
       />
       {supportsDictation && (
         <button
@@ -250,13 +273,14 @@ function DictationTextarea({ value, onChange, ...rest }: { value: string; onChan
           title={listening ? "עצירת הקלטה" : "תמלול קולי"}
           aria-pressed={listening}
           className={clsx(
-            "absolute left-2 top-2 inline-grid size-7 place-items-center rounded-full transition-colors",
+            "absolute left-2 top-2 inline-grid size-8 shrink-0 place-items-center rounded-full transition-colors",
             listening ? "bg-status-down text-paper" : "bg-sunken text-ink-2 hover:bg-line-strong",
           )}
         >
           {listening ? <Square className="size-3.5" /> : <Mic className="size-4" />}
         </button>
       )}
+      {listening && <span className="absolute bottom-1.5 left-11 text-xs text-status-down">מאזין…</span>}
     </div>
   );
 }
@@ -379,7 +403,7 @@ function ReportForm({
 
       <fieldset className="flex flex-col gap-1.5 text-sm">
         <legend className="mb-1.5 text-ink-2">חומרה</legend>
-        <div className="grid grid-cols-5 gap-1.5">
+        <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
           {SEVERITIES.map((s) => (
             <button
               key={s}
@@ -387,12 +411,12 @@ function ReportForm({
               aria-pressed={severity === s}
               onClick={() => setSeverity(s)}
               className={clsx(
-                "flex h-12 flex-col items-center justify-center rounded-md border text-xs transition-colors",
+                "flex h-12 flex-col items-center justify-center rounded-md border px-0.5 text-[10px] transition-colors sm:text-xs",
                 severity === s ? "border-ink bg-ink text-paper" : "border-line-strong bg-surface text-ink-2 hover:bg-sunken",
               )}
             >
-              <Num className="text-base font-semibold leading-none">{s}</Num>
-              <span className="mt-1">{REPORTED_SEVERITY_HE[s]}</span>
+              <Num className="text-sm font-semibold leading-none sm:text-base">{s}</Num>
+              <span className="mt-1 text-center leading-none">{REPORTED_SEVERITY_HE[s]}</span>
             </button>
           ))}
         </div>
