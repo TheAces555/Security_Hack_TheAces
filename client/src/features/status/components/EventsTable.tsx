@@ -24,7 +24,7 @@ interface Props {
 }
 
 const control =
-  'h-9 rounded-lg border border-line bg-white text-sm text-ink transition-colors hover:border-forest/25 focus:border-sky-ink focus:outline-2 focus:outline-sky/60';
+  'h-8 rounded-lg border border-line bg-white text-sm text-ink transition-colors hover:border-forest/25 focus:border-sky-ink focus:outline-2 focus:outline-sky/60';
 
 /** All active incidents, in the same list style as the overview's "needs attention" card. */
 export function EventsTable({ events, now, onOpen }: Props) {
@@ -42,7 +42,7 @@ export function EventsTable({ events, now, onOpen }: Props) {
   return (
     <section aria-labelledby="events-title" className={`${CARD} shadow-card`}>
       {/* Toolbar: one line on wide screens */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 pt-4 pb-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 pb-2">
         <div className="min-w-0 flex-1">
           <h2 id="events-title" className="text-sm font-semibold text-ink">
             האירועים הפעילים
@@ -101,7 +101,7 @@ export function EventsTable({ events, now, onOpen }: Props) {
                 setQuery('');
                 setFilter('all');
               }}
-              className="h-9 rounded-lg px-2 text-sm font-medium text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-ink"
+              className="h-8 rounded-lg px-2 text-sm font-medium text-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-ink"
             >
               ניקוי סינון
             </button>
@@ -110,11 +110,12 @@ export function EventsTable({ events, now, onOpen }: Props) {
       </div>
 
       {visible.length === 0 ? (
-        <p className="px-5 pt-2 pb-6 text-sm text-muted">
+        <p className="px-4 pt-1 pb-4 text-sm text-muted">
           {isFiltered ? 'לא נמצאו אירועים התואמים לחיפוש' : 'אין אירועים שממתינים לטיפול או בטיפול'}
         </p>
       ) : (
-        <ul className="flex flex-col gap-1.5 px-3 pb-3">
+        // Long lists scroll inside the card instead of stretching the page.
+        <ul className="st-scroll flex max-h-[60vh] flex-col gap-1 overflow-y-auto px-2 pb-2">
           {visible.map((e) => (
             <EventListItem key={e.id} event={e} now={now} onOpen={onOpen} />
           ))}

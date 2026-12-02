@@ -84,7 +84,8 @@ export function IncidentsTable() {
   const isFiltered = filter !== "open" || query.trim() !== "";
 
   return (
-    <div className="flex flex-col gap-3 p-3 sm:p-6">
+    // Half the page width on large screens, centered; full width where half would be too cramped.
+    <div className="mx-auto flex w-full flex-col gap-3 p-3 sm:p-6 lg:w-1/2">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-ink">טיפול באירועים</h1>
@@ -136,7 +137,7 @@ export function IncidentsTable() {
           <EmptyState>טוען…</EmptyState>
         ) : (
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-labelledby="incidents-title">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-ink-3">
                   {header("title", "אירוע", "ps-3")}
@@ -179,13 +180,13 @@ function IncidentRow({ row: { incident: i, services }, now }: { row: Row; now: D
   const extra = services.length - SERVICES_SHOWN;
   return (
     <tr className={clsx("border-b border-line last:border-b-0 transition-colors", resolved ? "text-ink-3 hover:bg-sunken" : tone.row)}>
-      <td className="relative max-w-[20rem] py-1.5 ps-3 pe-2">
+      <td className="relative max-w-[14rem] py-1.5 ps-3 pe-2">
         <span aria-hidden className={clsx("absolute inset-y-1.5 start-0 w-[3px] rounded-e-full", tone.bar)} />
         <Link to={incidentPath(i.id)} title={i.title_he} className={clsx("block truncate font-medium hover:underline underline-offset-4", resolved ? "text-ink-3" : "text-ink")}>
           {i.title_he}
         </Link>
       </td>
-      <td className="max-w-[16rem] px-2 py-1.5 text-xs text-ink-2" title={services.join(", ") || undefined}>
+      <td className="max-w-[10rem] px-2 py-1.5 text-xs text-ink-2" title={services.join(", ") || undefined}>
         {services.length === 0 ? (
           <span className="text-ink-3">—</span>
         ) : (
