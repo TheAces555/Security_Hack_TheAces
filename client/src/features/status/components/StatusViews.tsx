@@ -1,17 +1,14 @@
 import clsx from 'clsx';
-import { Activity, ChevronLeft, Inbox, Layers, OctagonExclamationPoint, Timer, type LucideIcon } from 'lucide-react';
+import { Activity, Inbox, Layers, OctagonExclamationPoint, Timer, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 import { CARD } from '../constants';
 import type { CrisisEvent, StatusOverview } from '../types';
 import { RepeatingReports } from '../../../app/RepeatingReports';
+import { ATTENTION_AFTER_MS, needsAttention } from '../utils/attention';
 import { formatDuration, type SummaryCounts } from '../utils/summary';
-import { EventListItem, sortByAttention } from './EventListItem';
+import { EventListItem } from './EventListItem';
 
-/** How many incidents the overview lists before pointing to the full list. */
-const ATTENTION_LIMIT = 5;
-
-function Card({ title, subtitle, action, children, className }: { title?: string; subtitle?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+function Card({ title, subtitle, action, children, className }: { title?: string; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={clsx(CARD, 'shadow-card', className)}>
       {title && (
@@ -27,13 +24,6 @@ function Card({ title, subtitle, action, children, className }: { title?: string
     </section>
   );
 }
-
-const MoreLink = ({ to, children }: { to: string; children: ReactNode }) => (
-  <Link to={{ search: to }} className="inline-flex items-center gap-0.5 text-xs font-medium text-forest hover:underline underline-offset-4">
-    {children}
-    <ChevronLeft aria-hidden className="size-3.5" />
-  </Link>
-);
 
 // ---------------------------------------------------------------------------
 // Overview
@@ -72,16 +62,24 @@ function Kpis({ counts }: { counts: SummaryCounts }) {
 }
 
 function AttentionList({ events, now, onOpen }: { events: CrisisEvent[]; now: number; onOpen: (e: CrisisEvent) => void }) {
-  const top = sortByAttention(events).slice(0, ATTENTION_LIMIT);
+  const overdue = needsAttention(events, now);
+  const minutes = ATTENTION_AFTER_MS / 60_000;
 
   return (
-    <Card title="דורש תשומת לב" action={events.length > ATTENTION_LIMIT && <MoreLink to="?view=events">כל {events.length} האירועים</MoreLink>}>
-      {top.length === 0 ? (
-        <p className="px-5 pt-2 pb-6 text-sm text-muted">אין אירועים פתוחים. כל שירותי העיר בשגרה.</p>
+    <Card
+      title="דורש תשומת לב"
+      subtitle={
+        <>
+          אירועים בחומרה גבוהה או קריטית שלא החל בהם טיפול <bdi>{minutes}</bdi> דקות מקבלתם
+        </>
+      }
+    >
+      {overdue.length === 0 ? (
+        <p className="px-5 pt-2 pb-6 text-sm text-muted">אין אירועים חמורים שממתינים לטיפול יותר מ־<bdi>{minutes}</bdi> דקות.</p>
       ) : (
-        <ul className="flex flex-col gap-1.5 px-3 pb-3">
-          {top.map((e) => (
-            <EventListItem key={e.id} event={e} now={now} onOpen={onOpen} />
+        <ul className="st-scroll flex max-h-[28rem] flex-col gap-1.5 overflow-y-auto px-3 pb-3">
+          {overdue.map((e) => (
+            <EventListItem key={e.id} event={e} now={now} onOpen={onOpen} sinceReceived />
           ))}
         </ul>
       )}

@@ -15,8 +15,21 @@ export function sortByAttention(events: CrisisEvent[]): CrisisEvent[] {
   );
 }
 
-/** One incident row: severity rail, title, meta line, status and a details button. */
-export function EventListItem({ event: e, now, onOpen }: { event: CrisisEvent; now: number; onOpen: (e: CrisisEvent) => void }) {
+/**
+ * One incident row: severity rail, title, meta line, status and a details button.
+ * `sinceReceived` shows when it was received ("התקבל לפני 20 דקות") instead of when it last changed.
+ */
+export function EventListItem({
+  event: e,
+  now,
+  onOpen,
+  sinceReceived = false,
+}: {
+  event: CrisisEvent;
+  now: number;
+  onOpen: (e: CrisisEvent) => void;
+  sinceReceived?: boolean;
+}) {
   const status = STATUS_META[e.status];
   return (
     <li className={clsx('flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors', SEVERITY_META[e.severity].row)}>
@@ -32,7 +45,13 @@ export function EventListItem({ event: e, now, onOpen }: { event: CrisisEvent; n
           <span aria-hidden>·</span>
           <span>{e.category}</span>
           <span aria-hidden>·</span>
-          <RelativeTime iso={e.updatedAt} now={now} />
+          {sinceReceived ? (
+            <span>
+              התקבל <RelativeTime iso={e.createdAt} now={now} />
+            </span>
+          ) : (
+            <RelativeTime iso={e.updatedAt} now={now} />
+          )}
         </span>
       </span>
       <span className={clsx('hidden shrink-0 text-xs font-medium sm:inline', status.tone)}>{status.label}</span>
