@@ -103,7 +103,7 @@ function RiskList({ incidents, names }: { incidents: readonly IncidentRiskResult
                 <Link to={incidentPath(incident.incidentId)} className="font-semibold text-ink underline-offset-4 hover:underline">פתיחת האירוע</Link>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[34rem] text-start text-xs">
+                <table className="w-full text-start text-xs sm:min-w-[34rem]">
                   <thead className="bg-sunken text-ink-2">
                     <tr>
                       <th scope="col" className="p-2 text-start">קריטריון</th>

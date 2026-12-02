@@ -76,7 +76,7 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
 
       {closing && incident.status !== "RESOLVED" && <ClosePanel incident={incident} openTasks={openTasks} servicesNotOk={servicesNotOk} onCancel={() => setClosing(false)} />}
 
-      <div role="tablist" aria-label="חלקי הטיפול באירוע" className="-mx-3 flex gap-1 overflow-x-auto px-3 sm:mx-0 sm:w-fit sm:rounded-xl sm:bg-sunken sm:p-1">
+      <div role="tablist" aria-label="חלקי הטיפול באירוע" className="grid grid-cols-4 gap-1 sm:flex sm:w-fit sm:rounded-xl sm:bg-sunken sm:p-1">
         {TABS.map((t) => {
           const active = t === tab;
           const b = badge[t];
@@ -90,7 +90,7 @@ export function IncidentHandling({ incident }: { incident: Incident }) {
               aria-controls={`panel-${t}`}
               onClick={() => select(t)}
               className={clsx(
-                "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm transition-colors",
+                "inline-flex h-10 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 text-xs transition-colors sm:shrink-0 sm:gap-2 sm:px-4 sm:text-sm",
                 active ? "bg-surface font-semibold text-ink shadow-[0_1px_3px_rgb(38_51_45/0.12)]" : "text-ink-2 hover:text-ink",
               )}
             >

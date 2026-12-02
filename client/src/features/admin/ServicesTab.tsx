@@ -39,7 +39,7 @@ export function ServicesTab() {
   const name = (key: string) => data.services.find((s) => s.key === key)?.name_he ?? key;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Panel title="שירותי העיר" action={<span className="text-xs text-ink-3"><Num>{data.services.length}</Num> שירותים, זהים בכל <Num>{data.city_count}</Num> הערים</span>}>
         {data.services.length === 0 ? (
           <EmptyState>אין שירותים. שירות שתוסיפו יופיע בכל הערים.</EmptyState>

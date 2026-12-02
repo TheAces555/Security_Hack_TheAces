@@ -160,7 +160,8 @@ export function OverviewView({
       <RepeatingReports className={clsx(CARD, 'shadow-card')} iconClassName="bg-paper text-forest" mutedClassName="text-muted" />
       <Kpis counts={counts} />
       {/* AI insights banner hidden for now; restore with <AiInsights insights={overview.aiInsights} now={now} /> from './AiInsights'. */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {/* minmax(0,1fr): an implicit column grows to its widest row and pushes the page sideways on phones. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <AttentionList events={events} now={now} onOpen={onOpen} />
         <Card title="שירותים שנפגעו" subtitle="חלוקת הפגיעה של האירועים הפתוחים" className="self-start">
           <ServiceBars load={overview.sectorLoad} />

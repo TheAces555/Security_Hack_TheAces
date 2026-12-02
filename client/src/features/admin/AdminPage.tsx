@@ -65,20 +65,20 @@ export function AdminPage() {
   }, [reload]);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 p-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold">ניהול מערכת</h1>
           <p className="mt-0.5 text-sm text-ink-2">הקמת ערים וגופים, שירותי העיר, הרשאות דיווח ופתיחת משתמשים</p>
         </div>
-        <div role="tablist" aria-label="ניהול" className="flex rounded-md border border-line bg-surface p-1">
+        <div role="tablist" aria-label="ניהול" className="grid w-full grid-cols-4 rounded-md border border-line bg-surface p-1 sm:flex sm:w-auto">
           {TABS.map((t) => (
             <button
               key={t.id}
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={clsx("inline-flex items-center gap-2 rounded-sm px-4 py-1.5 text-sm transition-colors", tab === t.id ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
+              className={clsx("inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-1.5 py-1.5 text-xs transition-colors sm:gap-2 sm:px-4 sm:text-sm", tab === t.id ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
             >
               {t.label}
               {data && t.id !== "services" && <Num className="text-xs opacity-70">{t.id === "cities" ? data.cities.length : t.id === "agencies" ? data.agencies.length : data.users.length}</Num>}
@@ -159,7 +159,7 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
   });
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Panel title="ערים במערכת">
         {data.cities.length === 0 ? (
           <EmptyState>עדיין לא הוקמו ערים. המזהה של העיר הראשונה יהיה 0000000001.</EmptyState>
@@ -167,11 +167,11 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
           <table className="w-full text-sm">
             <thead className="text-xs text-ink-3">
               <tr className="border-b border-line">
-                <th className="px-4 py-2 text-start font-normal">מזהה</th>
-                <th className="px-4 py-2 text-start font-normal">עיר</th>
-                <th className="px-4 py-2 text-start font-normal">משתמשים</th>
-                <th className="px-4 py-2 text-start font-normal">גופים מורשים</th>
-                <th className="px-4 py-2">
+                <th className="hidden px-2 py-2 sm:px-4 text-start font-normal sm:table-cell">מזהה</th>
+                <th className="px-2 py-2 sm:px-4 text-start font-normal">עיר</th>
+                <th className="px-2 py-2 sm:px-4 text-start font-normal">משתמשים</th>
+                <th className="px-2 py-2 sm:px-4 text-start font-normal">גופים מורשים</th>
+                <th className="px-2 py-2 sm:px-4">
                   <span className="sr-only">פעולות</span>
                 </th>
               </tr>
@@ -179,11 +179,14 @@ function CitiesTab({ data, reload }: { data: AdminOverview; reload: () => Promis
             <tbody>
               {data.cities.map((c) => (
                 <tr key={c.id} className="border-b border-line last:border-b-0">
-                  <td className="px-4 py-2.5"><Num className="font-mono text-ink-2">{c.city_code}</Num></td>
-                  <td className="px-4 py-2.5 font-medium">{c.name_he}</td>
-                  <td className="px-4 py-2.5"><Num>{c.user_count}</Num></td>
-                  <td className="px-4 py-2.5"><Num>{c.agency_count}</Num></td>
-                  <td className="px-4 py-2.5">
+                  <td className="hidden px-4 py-2.5 sm:table-cell"><Num className="font-mono text-ink-2">{c.city_code}</Num></td>
+                  <td className="px-2 py-2.5 font-medium sm:px-4">
+                    {c.name_he}
+                    <Num className="block font-mono text-xs font-normal text-ink-2 sm:hidden">{c.city_code}</Num>
+                  </td>
+                  <td className="px-2 py-2.5 sm:px-4"><Num>{c.user_count}</Num></td>
+                  <td className="px-2 py-2.5 sm:px-4"><Num>{c.agency_count}</Num></td>
+                  <td className="px-2 py-2.5 sm:px-4">
                     <RowActions name={c.name_he} onEdit={() => setEditing(c)} onDelete={() => setDeleting(c)} />
                   </td>
                 </tr>
@@ -246,7 +249,7 @@ function AgenciesTab({ data, reload, showSecret }: { data: AdminOverview; reload
   const agency = data.agencies.find((a) => a.id === selected) ?? null;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Panel title="גופים במערכת">
         {data.agencies.length === 0 ? (
           <EmptyState>עדיין לא הוקמו גופים</EmptyState>
@@ -481,7 +484,7 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
   );
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Panel title="משתמשים">
         <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
           <input aria-label="חיפוש משתמש" placeholder="חיפוש לפי שם, אימייל, עיר או גוף" value={search} onChange={(e) => setSearch(e.target.value)} className={clsx(inputCls, "min-w-48 flex-1 text-sm")} />
@@ -495,28 +498,29 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
           </select>
         </div>
         {visible.length === 0 && <EmptyState>לא נמצאו משתמשים שמתאימים לחיפוש</EmptyState>}
-        <table className="w-full text-sm">
-          <thead className="text-xs text-ink-3">
+        {/* On phones every row stacks (user, role, actions) instead of three cramped columns. */}
+        <table className="w-full text-sm max-sm:block">
+          <thead className="text-xs text-ink-3 max-sm:hidden">
             <tr className="border-b border-line">
               <th className="px-4 py-2 text-start font-normal">משתמש</th>
               <th className="px-4 py-2 text-start font-normal">תפקיד ושיוך</th>
               <th className="px-4 py-2 text-start font-normal" />
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {visible.map((u) => (
-              <tr key={u.user_id} className="border-b border-line last:border-b-0">
-                <td className="px-4 py-2.5">
+              <tr key={u.user_id} className="border-b border-line last:border-b-0 max-sm:block max-sm:py-1.5">
+                <td className="px-4 py-2.5 max-sm:block max-sm:py-1">
                   <p className={clsx("font-medium", u.banned && "text-ink-3 line-through")}>{u.full_name}</p>
-                  <p dir="ltr" className="text-end text-xs text-ink-3">{u.email}</p>
+                  <p dir="ltr" className="break-all text-end text-xs text-ink-3">{u.email}</p>
                   <p className="text-xs text-ink-3">{u.last_sign_in_at ? <>כניסה אחרונה <Num>{formatDateTime(u.last_sign_in_at)}</Num></> : "עוד לא נכנס"}</p>
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-2.5 max-sm:block max-sm:py-1">
                   <p>{ROLE_HE[u.role]}</p>
                   <p className="text-xs text-ink-3">{org(u)}</p>
                 </td>
-                <td className="px-4 py-2.5 text-end">
-                  <div className="flex flex-wrap justify-end gap-1">
+                <td className="px-4 py-2.5 text-end max-sm:block max-sm:py-1">
+                  <div className="flex flex-wrap justify-end gap-1 max-sm:justify-start">
                     <Button className="h-7 px-2 text-xs" onClick={() => setEditing(u)}>
                       עריכה
                     </Button>
@@ -615,7 +619,8 @@ function UsersTab({ data, reload, showSecret }: { data: AdminOverview; reload: (
 
 function RowActions({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) {
   return (
-    <div className="flex justify-end gap-1">
+    // Stacked on phones so the row's other columns keep their room.
+    <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
       <Button className="h-7 px-2 text-xs" aria-label={`עריכת ${name}`} onClick={onEdit}>
         עריכה
       </Button>

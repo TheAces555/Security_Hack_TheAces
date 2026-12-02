@@ -81,8 +81,9 @@ export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; coun
 
       {/* Narrow screens */}
       <div className="flex flex-col gap-3 lg:hidden">
-        <nav aria-label="חלקי מסך תמונת המצב" className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
-          <ul className="flex w-max gap-1 rounded-xl border border-line bg-white p-1 shadow-card">
+        <nav aria-label="חלקי מסך תמונת המצב">
+          {/* Three equal tabs across the screen: no sideways scrolling on phones. */}
+          <ul className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-white p-1 shadow-card sm:flex sm:w-max">
             {STATUS_VIEWS.map((v) => {
               const Icon = VIEW_META[v].icon;
               const active = v === view;
@@ -92,7 +93,7 @@ export function StatusNav({ view, counts, onAddEvent }: { view: StatusView; coun
                     to={viewHref(v)}
                     aria-current={active ? 'page' : undefined}
                     className={clsx(
-                      'group flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition-colors',
+                      'group flex h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 text-xs transition-colors sm:gap-2 sm:px-3 sm:text-sm',
                       active ? 'bg-forest font-medium text-white' : 'text-muted hover:text-ink',
                     )}
                   >

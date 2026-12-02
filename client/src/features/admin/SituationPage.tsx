@@ -101,7 +101,7 @@ export function SituationPage() {
         ))}
       </dl>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Panel title="מפת הערים">
           <div className="h-[44rem] max-h-[80vh] bg-sunken">
             <CountryMap cities={data.cities} selectedId={selection?.kind === "city" ? selection.id : null} onSelect={(id) => toggle({ kind: "city", id })} />
@@ -127,7 +127,7 @@ export function SituationPage() {
         </Panel>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-2">
             {[
               { title: "הכי הרבה אירועים", ids: data.most_incidents },
               { title: "הכי פחות אירועים", ids: data.fewest_incidents },
@@ -150,8 +150,9 @@ export function SituationPage() {
   );
 }
 
-const th = "px-3 py-2 text-start font-normal whitespace-nowrap";
-const td = "px-3 py-2.5";
+// Headers may wrap on phones so a 4-column table fits the screen without sideways scrolling.
+const th = "px-2 py-2 text-start align-bottom font-normal sm:whitespace-nowrap sm:px-3";
+const td = "px-2 py-2.5 sm:px-3";
 
 function Count({ value, strong }: { value: number; strong?: boolean }) {
   return <Num className={value === 0 ? "text-ink-3" : strong ? "font-semibold text-alert" : "text-ink"}>{value}</Num>;

@@ -3,6 +3,10 @@ import { RECENT_WINDOW_HOURS, type SituationCity } from "@ccc/shared";
 import { LAKES, MAP_HEIGHT, MAP_WIDTH, OUTLINE, project, toPath } from "./israelOutline.ts";
 
 const LABEL_GAP = 34;
+/** Rough width of one character of a 15px label, used to keep names inside the map. */
+const CHAR_PX = 8.2;
+
+const fit = (name: string, maxChars: number) => (name.length > maxChars ? `${name.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…` : name);
 
 /** Puts each label beside its marker and pushes overlapping labels down, so nearby cities stay readable. */
 function layout(cities: SituationCity[]) {
@@ -24,6 +28,7 @@ export function CountryMap({ cities, selectedId, onSelect }: { cities: Situation
   // Hotspots are drawn last so their highlight sits on top.
   const drawOrder = [...markers].sort((a, b) => Number(a.city.hotspot) - Number(b.city.hotspot));
   const labelX = project(31.5, 35.98).x;
+  const maxChars = Math.floor((MAP_WIDTH - labelX - 6) / CHAR_PX);
 
   return (
     <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="h-full w-full" role="group" aria-label="מפת הערים במערכת" direction="ltr">
@@ -80,7 +85,8 @@ export function CountryMap({ cities, selectedId, onSelect }: { cities: Situation
             )}
             <g direction="rtl">
               <text x={labelX} y={labelY - 3} textAnchor="end" className={clsx("text-[15px]", city.hotspot ? "fill-alert font-semibold" : "fill-ink", selected && "underline")}>
-                {city.name_he}
+                <title>{city.name_he}</title>
+                {fit(city.name_he, maxChars)}
               </text>
             </g>
             <text x={labelX} y={labelY + 12} textAnchor="start" className="fill-ink-3 font-mono text-[10px]">
