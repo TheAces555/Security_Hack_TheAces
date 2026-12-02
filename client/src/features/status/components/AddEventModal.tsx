@@ -236,13 +236,20 @@ export function AddEventModal({ serviceOptions, cityCenter, onClose, onSubmit, c
               </Field>
             </div>
 
-            {cityCenter && (
+            {(cityCenter || citySelect) && (
               // A group, not a <label>: a label would forward map clicks to its first input.
               <div role="group" aria-labelledby={fid('pin')}>
                 <p id={fid('pin')} className="mb-1.5 text-sm font-medium text-ink">
                   מיקום מדויק על המפה <span className="font-normal text-muted">(לא חובה)</span>
                 </p>
-                <LocationPicker key={citySelect?.value ?? 'own-city'} center={cityCenter} value={values.pin ?? null} onChange={(p) => set('pin', p)} />
+                {cityCenter ? (
+                  <LocationPicker key={citySelect?.value ?? 'own-city'} center={cityCenter} value={values.pin ?? null} onChange={(p) => set('pin', p)} />
+                ) : (
+                  // Agencies serving several cities pick one first: the map opens on that city's centre.
+                  <div className="grid h-40 place-items-center rounded-xl border border-dashed border-line bg-paper px-4 text-center text-sm text-muted">
+                    בחרו עיר למעלה כדי לסמן את מיקום האירוע על המפה
+                  </div>
+                )}
               </div>
             )}
 
