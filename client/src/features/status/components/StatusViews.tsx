@@ -2,11 +2,10 @@ import clsx from 'clsx';
 import { Activity, ChevronLeft, Inbox, Layers, OctagonExclamationPoint, Timer, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { CARD, SEVERITY_META, STATUS_META } from '../constants';
+import { CARD } from '../constants';
 import type { CrisisEvent, StatusOverview } from '../types';
 import { formatDuration, type SummaryCounts } from '../utils/summary';
-import { RelativeTime } from './RelativeTime';
-import { SeverityTag } from './SeverityTag';
+import { EventListItem, sortByAttention } from './EventListItem';
 
 /** How many incidents the overview lists before pointing to the full list. */
 const ATTENTION_LIMIT = 5;
@@ -72,9 +71,7 @@ function Kpis({ counts }: { counts: SummaryCounts }) {
 }
 
 function AttentionList({ events, now, onOpen }: { events: CrisisEvent[]; now: number; onOpen: (e: CrisisEvent) => void }) {
-  const top = [...events]
-    .sort((a, b) => SEVERITY_META[a.severity].rank - SEVERITY_META[b.severity].rank || Number(b.hasUnseen) - Number(a.hasUnseen) || b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, ATTENTION_LIMIT);
+  const top = sortByAttention(events).slice(0, ATTENTION_LIMIT);
 
   return (
     <Card title="דורש תשומת לב" action={events.length > ATTENTION_LIMIT && <MoreLink to="?view=events">כל {events.length} האירועים</MoreLink>}>
@@ -82,37 +79,9 @@ function AttentionList({ events, now, onOpen }: { events: CrisisEvent[]; now: nu
         <p className="px-5 pt-2 pb-6 text-sm text-muted">אין אירועים פתוחים. כל שירותי העיר בשגרה.</p>
       ) : (
         <ul className="flex flex-col gap-1.5 px-3 pb-3">
-          {top.map((e) => {
-            const status = STATUS_META[e.status];
-            return (
-              <li key={e.id} className={clsx('flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors', SEVERITY_META[e.severity].row)}>
-                <span aria-hidden className={clsx('h-9 w-1 shrink-0 rounded-full', SEVERITY_META[e.severity].bar)} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-ink">{e.title}</span>
-                    {e.hasUnseen && <span className="shrink-0 rounded-full bg-sky-soft px-1.5 text-[11px] font-medium text-sky-ink">חדש</span>}
-                  </span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-                    <SeverityTag severity={e.severity} />
-                    <span aria-hidden>·</span>
-                    <span>{e.category}</span>
-                    <span aria-hidden>·</span>
-                    <RelativeTime iso={e.updatedAt} now={now} />
-                  </span>
-                </span>
-                <span className={clsx('hidden shrink-0 text-xs font-medium sm:inline', status.tone)}>{status.label}</span>
-                <button
-                  type="button"
-                  onClick={() => onOpen(e)}
-                  aria-haspopup="dialog"
-                  aria-label={`פרטי האירוע: ${e.title}`}
-                  className="h-8 shrink-0 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink shadow-sm transition-colors hover:border-forest/50 hover:text-forest focus-visible:outline-2 focus-visible:outline-sky-ink"
-                >
-                  פרטים
-                </button>
-              </li>
-            );
-          })}
+          {top.map((e) => (
+            <EventListItem key={e.id} event={e} now={now} onOpen={onOpen} />
+          ))}
         </ul>
       )}
     </Card>

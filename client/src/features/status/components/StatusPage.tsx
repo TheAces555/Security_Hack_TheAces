@@ -85,15 +85,7 @@ function StatusScreen() {
   // The table holds only what still needs attention; resolved incidents stay in the counters.
   const activeEvents = useMemo(() => data.events.filter((e) => e.status !== 'resolved'), [data.events]);
 
-  const handleOpen = useCallback(
-    (e: CrisisEvent) => {
-      if (e.hasUnseen) void data.markSeen(e.unseenReportIds).catch(() => undefined);
-      openIncident(e.id);
-    },
-    [data, openIncident],
-  );
-
-  /** Overview rows open a quick-view window instead of the handling page. */
+  /** Event rows open a quick-view window; the full handling page opens from there. */
   const handleQuickView = useCallback(
     (e: CrisisEvent) => {
       if (e.hasUnseen) void data.markSeen(e.unseenReportIds).catch(() => undefined);
@@ -137,7 +129,7 @@ function StatusScreen() {
           ) : !ready ? (
             <LoadingState />
           ) : view === 'events' ? (
-            <EventsTable events={activeEvents} now={now} pendingIds={pending} onStatusChange={handleStatusChange} onOpenDetails={handleOpen} />
+            <EventsTable events={activeEvents} now={now} onOpen={handleQuickView} />
           ) : view === 'map' ? (
             <MapView city={data.city!} nodes={serviceNodes} incidents={openIncidents} reports={reports} />
           ) : (
