@@ -11,7 +11,7 @@
  *   - a new unresolved contradiction between two reports of the same incident
  * Not shown: the first snapshot, reconnect snapshots, and the user's own changes (they get their own toast).
  */
-import { INCIDENT_STATUS_HE, riskLevel, type Contradiction, type Incident, type Report } from "@ccc/shared";
+import { INCIDENT_STATUS_HE, directRiskServiceKeys, type Contradiction, type Incident, type IncidentRiskResult, type Report, type RiskLevel } from "@ccc/shared";
 import { newIncidentHeading } from "./critical.ts";
 
 export type BannerTone = "critical" | "warning" | "info" | "good";
@@ -34,10 +34,14 @@ const LEVEL_RANK = { unknown: -1, low: 0, medium: 1, high: 2, critical: 3 } as c
 
 export const isExternal = (r: Pick<Report, "source_channel">) => r.source_channel !== "MANUAL";
 
-const toneFor = (score: number | null): BannerTone => {
-  const level = riskLevel(score);
-  return level === "critical" ? "critical" : level === "high" ? "warning" : "info";
-};
+const toneFor = (band: RiskLevel | null | undefined): BannerTone => band === "critical" ? "critical" : band === "high" ? "warning" : "info";
+const formatScore = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
+
+interface AlertState {
+  incidents: Incident[];
+  reports: Report[];
+  riskByIncident: ReadonlyMap<string, IncidentRiskResult>;
+}
 
 export interface Changes {
   /** Incidents that did not exist before. Decided later, once their reports have arrived. */
@@ -49,8 +53,8 @@ export interface Changes {
 }
 
 export function collectChanges(
-  prev: { incidents: Incident[]; reports: Report[]; contradictions: Contradiction[] },
-  next: { incidents: Incident[]; reports: Report[]; contradictions: Contradiction[] },
+  prev: AlertState & { contradictions: Contradiction[] },
+  next: AlertState & { contradictions: Contradiction[] },
   isOwnChange: (incidentId: string) => boolean,
 ): Changes {
   const out: Changes = { newIncidentIds: [], newExternalReportIds: [], immediate: [] };
@@ -84,26 +88,34 @@ export function collectChanges(
         if (isOwnChange(i.id)) continue;
         out.immediate.push({
           id: `status:${i.id}:${i.status}:${i.updated_at}`,
-          tone: i.status === "RESOLVED" ? "good" : toneFor(i.risk_score),
+          tone: i.status === "RESOLVED" ? "good" : toneFor(next.riskByIncident.get(i.id)?.band),
           heading: i.status === "RESOLVED" ? "אירוע נסגר" : `סטטוס עודכן: ${INCIDENT_STATUS_HE[i.status]}`,
           title: i.title_he,
           detail: `היה: ${INCIDENT_STATUS_HE[p.status]}`,
           incidentId: i.id,
         });
-        continue;
       }
-      const was = riskLevel(p.risk_score);
-      const now = riskLevel(i.risk_score);
-      if (i.status !== "RESOLVED" && LEVEL_RANK[now] > LEVEL_RANK[was] && LEVEL_RANK[now] >= LEVEL_RANK.high) {
-        out.immediate.push({
-          id: `risk:${i.id}:${now}:${i.updated_at}`,
-          tone: toneFor(i.risk_score),
-          heading: was === "unknown" ? "נקבע ציון סיכון לאירוע" : now === "critical" ? "האירוע הסלים לרמה קריטית" : "רמת הסיכון של האירוע עלתה",
-          title: i.title_he,
-          detail: p.risk_score === null ? `ציון סיכון ${i.risk_score}` : `ציון סיכון ${p.risk_score} ← ${i.risk_score}`,
-          incidentId: i.id,
-        });
-      }
+    }
+  }
+
+  if (prev.riskByIncident !== next.riskByIncident) {
+    for (const i of next.incidents) {
+      const previous = prev.riskByIncident.get(i.id);
+      const current = next.riskByIncident.get(i.id);
+      const was = previous?.band ?? "unknown";
+      const now = current?.band ?? "unknown";
+      if (i.status === "RESOLVED" || !previous || !current || current.score === null || LEVEL_RANK[now] <= LEVEL_RANK[was] || LEVEL_RANK[now] < LEVEL_RANK.high) continue;
+      if (now === "critical" && next.reports.some((r) => r.incident_id === i.id && !r.is_duplicate && !r.seen_by_city && isExternal(r))) continue;
+      const score = formatScore.format(current.score);
+      const before = previous.score === null ? null : formatScore.format(previous.score);
+      out.immediate.push({
+        id: `risk:${i.id}:${now}:${current.score}`,
+        tone: toneFor(current.band),
+        heading: was === "unknown" ? "נקבע ציון סיכון לאירוע" : now === "critical" ? "האירוע הסלים לרמה קריטית" : "רמת הסיכון של האירוע עלתה",
+        title: i.title_he,
+        detail: before === null ? `ציון סיכון ${score}` : `ציון סיכון ${before} ← ${score}`,
+        incidentId: i.id,
+      });
     }
   }
 
@@ -118,7 +130,7 @@ export function collectChanges(
  * Decides the pending items against the store as it is now (a moment later, so the report's
  * incident link has usually arrived). A new incident is announced only when an external report opened it.
  */
-export function resolvePending(state: { incidents: Incident[]; reports: Report[] }, newIncidentIds: Iterable<string>, newExternalReportIds: Iterable<string>): Banner[] {
+export function resolvePending(state: AlertState, newIncidentIds: Iterable<string>, newExternalReportIds: Iterable<string>): Banner[] {
   const incidents = new Map(state.incidents.map((i) => [i.id, i]));
   const reports = new Map(state.reports.map((r) => [r.id, r]));
   const pendingReports = [...newExternalReportIds].map((id) => reports.get(id)).filter((r): r is Report => !!r && !r.is_duplicate);
@@ -133,13 +145,15 @@ export function resolvePending(state: { incidents: Incident[]; reports: Report[]
     if (!openedExternally) continue;
     announced.add(id);
     // Critical incidents are shown by the blocking window (critical.ts), not by a banner.
-    if (i.status !== "RESOLVED" && riskLevel(i.risk_score) === "critical") continue;
+    const risk = state.riskByIncident.get(id);
+    if (i.status !== "RESOLVED" && risk?.band === "critical") continue;
+    const affected = directRiskServiceKeys(risk).length;
     banners.push({
       id: `new:${id}`,
-      tone: toneFor(i.risk_score),
+      tone: toneFor(risk?.band),
       heading: newIncidentHeading(i),
       title: i.title_he,
-      detail: i.affected_service_keys.length ? `${i.affected_service_keys.length} שירותים מושפעים` : undefined,
+      detail: affected ? `${affected} שירותים מושפעים` : undefined,
       incidentId: id,
     });
   }
@@ -150,8 +164,9 @@ export function resolvePending(state: { incidents: Incident[]; reports: Report[]
     if (i) {
       if (announced.has(i.id)) continue;
       announced.add(i.id);
-      if (i.status !== "RESOLVED" && riskLevel(i.risk_score) === "critical") continue;
-      banners.push({ id: `report:${r.id}`, tone: toneFor(i.risk_score), heading: "עדכון חדש לאירוע", title: i.title_he, detail: `דיווח מגוף חיצוני: ${r.title_he}`, incidentId: i.id });
+      const band = state.riskByIncident.get(i.id)?.band;
+      if (i.status !== "RESOLVED" && band === "critical") continue;
+      banners.push({ id: `report:${r.id}`, tone: toneFor(band), heading: "עדכון חדש לאירוע", title: i.title_he, detail: `דיווח מגוף חיצוני: ${r.title_he}`, incidentId: i.id });
     } else {
       banners.push({ id: `report:${r.id}`, tone: r.reported_severity !== null && r.reported_severity >= 4 ? "warning" : "info", heading: "דיווח חדש מגוף חיצוני", title: r.title_he });
     }

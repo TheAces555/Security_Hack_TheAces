@@ -16,8 +16,9 @@ import { criticalAlerts, newIncidentHeading, type CriticalAlert } from "./critic
 export function CriticalAlertDialog() {
   const incidents = useCityStore((s) => s.incidents);
   const reports = useCityStore((s) => s.reports);
+  const risks = useCityStore((s) => s.riskByIncident);
   const live = useCityStore((s) => s.status === "live");
-  const alerts = useMemo(() => criticalAlerts(incidents, reports), [incidents, reports]);
+  const alerts = useMemo(() => criticalAlerts(incidents, reports, risks), [incidents, reports, risks]);
   const current = live ? alerts[0] : undefined;
   return current ? <AlertWindow key={current.incident.id} alert={current} more={alerts.length - 1} /> : null;
 }
@@ -72,7 +73,7 @@ function AlertWindow({ alert, more }: { alert: CriticalAlert; more: number }) {
         <p className="text-lg font-semibold [overflow-wrap:anywhere]">{incident.title_he}</p>
         {source.title_he !== incident.title_he && <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">דיווח: {source.title_he}</p>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-2">
-          <RiskScore score={incident.risk_score} />
+          <RiskScore score={alert.risk.score} band={alert.risk.band} />
           <span>{incident.domains.map((d) => DOMAIN_HE[d]).join(", ")}</span>
           <span>
             התקבל ב-<Num>{formatTime(source.created_at)}</Num>

@@ -39,6 +39,22 @@ const approved = new Map(knowledge.filter((row) => row.review_status === "approv
 const whitespace = (value: string) => value.replace(/[\s\u0085\u001c-\u001f]+/gu, " ").trim();
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const sameIds = (a: string[], b: string[]) => same([...a].sort(), [...b].sort());
+const sourceUrl = (url: string) => /^https:\/\//i.test(url) ? url : null;
+
+export function storedCitationsAreApproved(recommendations: ExerciseBriefingData["recommendations"]): boolean {
+  return Array.isArray(recommendations) && recommendations.every((item) => {
+    if (!Array.isArray(item?.citations) || !item.citations.length) return false;
+    return item.citations.every((citation) => {
+      if (typeof citation?.quote !== "string") return false;
+      const chunk = approved.get(citation.chunkId);
+      const quote = whitespace(citation.quote);
+      const length = [...quote].length;
+      return length >= 15 && length <= 220 && !!chunk && whitespace(chunk.text).includes(quote)
+        && citation.title === chunk.title && citation.locator === chunk.locator && citation.url === sourceUrl(chunk.source_url);
+    });
+  });
+}
+
 function schemaRule(code: string | undefined) {
   switch (code) {
     case "invalid_type": return "TS_SCHEMA_WRONG_TYPE";
@@ -95,7 +111,7 @@ export function validateDecisionResponse(raw: unknown, input: DecisionCase): Val
         usedSources.add(chunk.chunk_id);
         return {
           chunkId: chunk.chunk_id, title: chunk.title, locator: chunk.locator, quote,
-          url: /^https:\/\//i.test(chunk.source_url) ? chunk.source_url : null,
+          url: sourceUrl(chunk.source_url),
         };
       }),
     };
@@ -127,4 +143,28 @@ export function validateDecisionResponse(raw: unknown, input: DecisionCase): Val
     notSelected: unselected.filter((item) => !ineligible.has(item.candidateId)),
     withoutEvidence: unselected.filter((item) => ineligible.has(item.candidateId)),
   } };
+}
+
+function recommendationsMatchCase(recommendations: ExerciseBriefingData["recommendations"], input: DecisionCase): boolean {
+  const candidates = new Map(input.request.decision.candidates.map((item) => [item.candidate_id, item]));
+  return recommendations.every((item) => {
+    const candidate = candidates.get(item.candidateId);
+    return !!candidate && candidate.kind === item.kind && candidate.action === item.actionHe && candidate.event_ids.length === item.eventIds.length
+      && candidate.event_ids.every((id, index) => item.eventIds[index] === id);
+  });
+}
+
+export function coversCurrentCase(previous: ExerciseBriefingData, input: DecisionCase): boolean {
+  const current = input.request.decision;
+  if (previous.scenarioId !== current.scenario_id || previous.humanReviewRequired !== true || previous.executionAllowed !== false
+      || !current.missing_information.every((item) => previous.missingInformation.includes(item))) return false;
+  if (previous.providerSkipped) {
+    return previous.status === "insufficient_evidence" && !previous.recommendations.length && !current.candidates.length;
+  }
+  if (!previous.coverage || previous.coverage.total !== current.candidates.length) return false;
+  const candidates = new Map(current.candidates.map((item) => [item.candidate_id, item]));
+  const accounted = [...previous.recommendations, ...previous.coverage.notSelected, ...previous.coverage.withoutEvidence];
+  return new Set(accounted.map((item) => item.candidateId)).size === candidates.size && accounted.length === candidates.size
+    && accounted.every((item) => candidates.get(item.candidateId)?.action === item.actionHe)
+    && recommendationsMatchCase(previous.recommendations, input);
 }

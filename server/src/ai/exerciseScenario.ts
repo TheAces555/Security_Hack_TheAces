@@ -1,10 +1,9 @@
-import type { Contradiction, Report, Resource, Task } from "@ccc/shared";
-import { assessCascade, type CascadeNode } from "../analysis/cascade.ts";
+import type { Contradiction, IncidentStatus, Report, Resource, ServiceStatus, Task } from "@ccc/shared";
+import type { CascadeNode, VerifiedServiceObservation } from "../analysis/cascade.ts";
 import { detectConflicts } from "../analysis/conflicts.ts";
 import { matchReport } from "../analysis/fusion.ts";
 import { proposeResourceAllocation } from "../analysis/greedyAllocation.ts";
 import { assessCityRisk, type RiskIncident } from "../analysis/mcdm.ts";
-import { assessTemporalRisk } from "../analysis/temporalRisk.ts";
 
 export const EXERCISE_ID = "SYN-CITY-UTILITIES-V1";
 export const EXERCISE_PROVENANCE = "bundled-synthetic-fixture-v1";
@@ -65,14 +64,37 @@ interface ExerciseInputs {
   nodes: CascadeNode[];
   resources: Resource[];
   buildTasks: (reports: readonly Report[]) => Task[];
+  controls?: SyntheticExerciseControl[];
 }
 
-export function evaluateExercise({ scenarioId, cityId, asOf, incoming, nodes, resources, buildTasks }: ExerciseInputs) {
+export type SyntheticExerciseControl = { eventId: string; beforeReport: number; at: string; id: string } & (
+  { kind: "status"; status: IncidentStatus } |
+  { kind: "verification"; serviceKey: string; status: Extract<ServiceStatus, "DOWN" | "DEGRADED" | "OK"> }
+);
+
+export function evaluateExercise({ scenarioId, cityId, asOf, incoming, nodes, resources, buildTasks, controls = [] }: ExerciseInputs) {
   const incidents: Array<RiskIncident & { correlation_reasons: string[] }> = [];
   const reports: Report[] = [];
   const contradictions: Contradiction[] = [];
   const matches = [];
+  const observations: VerifiedServiceObservation[] = [];
+  let nextControl = 0;
+  const applyControls = () => {
+    while (controls[nextControl]?.beforeReport === reports.length) {
+      const control = controls[nextControl++]!;
+      const incident = incidents.find((item) => item.id === control.eventId);
+      if (!incident) throw new Error("Invalid synthetic incident control target");
+      if (control.kind === "status") {
+        incident.status = control.status;
+        incident.resolved_at = control.status === "RESOLVED" ? control.at : null;
+      } else {
+        observations.push({ id: control.id, city_id: cityId, incident_id: incident.id, service_key: control.serviceKey,
+          observed_service_status: control.status, ts: control.at, created_at: control.at });
+      }
+    }
+  };
   for (const input of incoming) {
+    applyControls();
     const decision = matchReport(input, incidents, reports);
     if (!decision.incidentId) incidents.push({ id: `E-${input.id}`, city_id: cityId, title_he: input.title_he,
       domains: input.domain ? [input.domain] : [], status: "OPEN", resolved_at: null, affected_service_keys: input.affected_asset_keys,
@@ -89,11 +111,10 @@ export function evaluateExercise({ scenarioId, cityId, asOf, incoming, nodes, re
     }
     reports.push({ ...input, incident_id: incidentId });
   }
+  applyControls();
   const tasks = buildTasks(reports);
-  const graph = { nodes, catalogueKeys: nodes.map(({ key }) => key), observations: [], asOf: new Date(asOf) };
-  const risk = assessCityRisk({ ...graph, cityId, incidents, reports });
+  const graph = { nodes, catalogueKeys: nodes.map(({ key }) => key), observations, asOf: new Date(asOf) };
+  const { incidentCriteria: criteria, ...risk } = assessCityRisk({ ...graph, cityId, incidents, reports });
   const allocation = proposeResourceAllocation({ cityId, risk, incidents, tasks, resources });
-  const criteria = incidents.map((incident) => ({ incidentId: incident.id, asOf,
-    temporal: assessTemporalRisk(incident, reports, graph.asOf), cascade: assessCascade({ ...graph, incident, reports }) }));
   return { scenarioId, asOf, incidents, reports, matches, contradictions, risk, allocation, criteria, tasks, resources, nodes };
 }

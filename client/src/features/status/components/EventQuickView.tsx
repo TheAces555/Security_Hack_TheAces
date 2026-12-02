@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { ExternalLink, MapPin, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCityStore } from '../../../app/store';
+import { CascadeImpactGroups, cascadeServices } from '../../assessment/CascadeImpactGroups';
 import { SEVERITY_META, STATUSES, STATUS_META } from '../constants';
 import type { CrisisEvent, EventStatus } from '../types';
 import { RelativeTime } from './RelativeTime';
@@ -31,6 +32,9 @@ export function EventQuickView({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const allReports = useCityStore((s) => s.reports);
+  const cascade = useCityStore((state) => state.criteriaByIncident.get(event.id)?.cascade);
+  const nodes = useCityStore((state) => state.serviceNodes);
+  const services = useMemo(() => cascadeServices(nodes), [nodes]);
   const reports = useMemo(
     () => allReports.filter((r) => r.incident_id === event.id && !r.is_duplicate).sort((a, b) => b.created_at.localeCompare(a.created_at)),
     [allReports, event.id],
@@ -120,31 +124,15 @@ export function EventQuickView({
             </div>
           </fieldset>
 
-          {(event.location || event.affectedServices?.length) && (
-            <dl className="grid gap-4 sm:grid-cols-2">
-              {event.location && (
-                <div>
-                  <dt className="text-xs text-muted">מיקום</dt>
-                  <dd className="mt-1 flex items-center gap-1.5 text-sm">
-                    <MapPin aria-hidden className="size-4 shrink-0 text-muted" />
-                    <span className="[overflow-wrap:anywhere]">{event.location}</span>
-                  </dd>
-                </div>
-              )}
-              {event.affectedServices && event.affectedServices.length > 0 && (
-                <div>
-                  <dt className="text-xs text-muted">שירותים שנפגעו</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1.5">
-                    {event.affectedServices.map((s) => (
-                      <span key={s} className="rounded-full bg-paper px-2.5 py-1 text-xs">
-                        {s}
-                      </span>
-                    ))}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          )}
+          {event.location && <div>
+            <p className="text-xs text-muted">מיקום</p>
+            <p className="mt-1 flex items-center gap-1.5 text-sm"><MapPin aria-hidden className="size-4 shrink-0 text-muted" />
+              <span className="[overflow-wrap:anywhere]">{event.location}</span></p>
+          </div>}
+          {cascade && <section className="rounded-xl border border-line">
+            <h3 className="border-b border-line px-4 py-2 text-sm font-semibold">פגיעות ישירות והשפעות שרשרת</h3>
+            <CascadeImpactGroups cascade={cascade} services={services} />
+          </section>}
 
           {/* Untrusted external text: plain text only. */}
           {event.description && (

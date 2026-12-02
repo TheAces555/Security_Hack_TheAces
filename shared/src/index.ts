@@ -5,3 +5,4 @@ export * from "./severityKeywords.ts";
 export * from "./assessment.ts";
 export * from "./allocation.ts";
 export * from "./aiBriefing.ts";
+export * from "./sourceEvidence.ts";

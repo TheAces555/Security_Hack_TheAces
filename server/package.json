@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx watch --exclude \"$(cd .. && pwd)/node_modules/**\" src/index.ts",
     "start": "tsx src/index.ts",
+    "start:incident-ai-worker": "tsx src/ai/recommendationWorker.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "wipe": "tsx scripts/wipe.ts",

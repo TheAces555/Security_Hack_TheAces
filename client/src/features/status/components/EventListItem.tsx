@@ -5,11 +5,11 @@ import { ContradictionBadge } from './ContradictionBadge';
 import { RelativeTime } from './RelativeTime';
 import { SeverityTag } from './SeverityTag';
 
-/** Most severe first, then incidents with unseen updates, then most recently updated. */
+/** MCDM priority first, with unread updates and recency as display order for unranked incidents. */
 export function sortByAttention(events: CrisisEvent[]): CrisisEvent[] {
   return [...events].sort(
     (a, b) =>
-      SEVERITY_META[a.severity].rank - SEVERITY_META[b.severity].rank ||
+      (a.riskRank ?? Number.MAX_SAFE_INTEGER) - (b.riskRank ?? Number.MAX_SAFE_INTEGER) ||
       Number(b.hasUnseen) - Number(a.hasUnseen) ||
       b.updatedAt.localeCompare(a.updatedAt),
   );
@@ -29,6 +29,7 @@ export function EventListItem({ event: e, now, onOpen }: { event: CrisisEvent; n
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
           <SeverityTag severity={e.severity} />
+          {e.riskRank !== null && <span>עדיפות <bdi>{e.riskRank}</bdi></span>}
           <span aria-hidden>·</span>
           <span>{e.category}</span>
           <span aria-hidden>·</span>

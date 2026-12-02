@@ -1,4 +1,5 @@
 import { HttpError } from "../core/errors.ts";
+import type { ExerciseBriefingData } from "@ccc/shared";
 import type { DecisionCase } from "./decisionAdapter.ts";
 import { validateDecisionResponse } from "./decisionResponse.ts";
 import { AiResponseValidationError, pythonValidationRejection, typescriptValidationRejection } from "./responseErrors.ts";
@@ -60,14 +61,13 @@ async function readReply(reply: Response): Promise<unknown> {
   }
 }
 
-export async function requestDecision(input: DecisionCase, settings = getPythonServiceSettings(), send = fetch) {
+async function requestService(payload: unknown, settings: ServiceSettings | null, send: typeof fetch) {
   if (!settings) throw unavailable();
-  const body = JSON.stringify(input.request);
+  const body = JSON.stringify(payload);
   if (Buffer.byteLength(body) > MAX_REQUEST_BYTES) {
     throw new HttpError(413, "AI_INPUT_TOO_LARGE", "The exercise exceeds the AI request size limit");
   }
   const signal = AbortSignal.timeout(settings.timeoutMs);
-  let result: unknown;
   try {
     const reply = await send(settings.url, {
       method: "POST", headers: { Authorization: `Bearer ${settings.token}`, "Content-Type": "application/json" },
@@ -83,11 +83,32 @@ export async function requestDecision(input: DecisionCase, settings = getPythonS
       if (rejection) throw rejection;
     }
     if (!reply.ok) throw unavailable();
-    result = await readReply(reply);
+    return await readReply(reply);
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (signal.aborted) throw deadline();
     throw unavailable();
   }
-  return validateDecisionResponse(result, input);
+}
+
+export async function requestDecision(input: DecisionCase, settings = getPythonServiceSettings(), send = fetch) {
+  return validateDecisionResponse(await requestService(input.request, settings, send), input);
+}
+
+export async function revalidateDecisionEvidence(input: DecisionCase, previous: ExerciseBriefingData, settings = getPythonServiceSettings(), send = fetch) {
+  const reply = await requestService({
+    case: input.request,
+    review: {
+      draft: {
+        status: previous.status, missing_information: previous.missingInformation,
+        recommendations: previous.recommendations.map(({ candidateId, rationaleHe, citations }) => ({
+          candidate_id: candidateId, rationale: rationaleHe,
+          evidence: citations.map(({ chunkId, quote }) => ({ chunk_id: chunkId, quote })),
+        })),
+      },
+      ineligible_candidate_ids: previous.coverage?.withoutEvidence.map(({ candidateId }) => candidateId) ?? [],
+    },
+  }, settings && { ...settings, url: new URL("/v1/revalidate", settings.url).href, timeoutMs: Math.min(5_000, settings.timeoutMs) }, send);
+  if (!reply || typeof reply !== "object" || !("valid" in reply) || typeof reply.valid !== "boolean") throw unavailable();
+  return reply.valid;
 }

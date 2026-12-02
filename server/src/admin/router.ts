@@ -11,6 +11,7 @@ import {
   AGENCY_CATEGORIES,
   ROLES,
   SERVICE_NODE_TYPES,
+  directRiskServiceKeys,
   type AdminAgency,
   type AdminApiKey,
   type AdminCity,
@@ -22,12 +23,16 @@ import {
   type AdminUser,
   type CreatedUserResponse,
   type IssuedKeyResponse,
+  type IncidentRiskResult,
 } from "@ccc/shared";
 import { audit } from "../core/audit.ts";
 import { generateApiKey, hashApiKey, requireAdmin } from "../core/auth.ts";
+import { now } from "../core/clock.ts";
 import { db, must } from "../core/db.ts";
 import { asyncRoute, HttpError, notFound, validate } from "../core/errors.ts";
 import { cityRateLimit } from "../core/rateLimit.ts";
+import { getCityRiskAssessment } from "../analysis/cityRiskStore.ts";
+import { compareRisk } from "../analysis/mcdm.ts";
 import { createsCycle } from "./serviceGraph.ts";
 import { buildSituation, type SituationInput } from "./situation.ts";
 
@@ -523,15 +528,32 @@ adminRouter.post(
 // ---------------------------------------------------------------------------
 
 /** PostgREST returns at most 1000 rows per request, so read in pages. */
-async function fetchAll<T>(table: string, columns: string, orderBy = "created_at"): Promise<T[]> {
+async function fetchAll<T>(table: string, columns: string, scope?: { column: "city_id" | "agency_id"; id: string }): Promise<T[]> {
   const size = 1000;
   const rows: T[] = [];
   for (let from = 0; ; from += size) {
-    const { data, error } = await db().from(table).select(columns).order(orderBy).range(from, from + size - 1);
+    const query = db().from(table).select(columns).order("created_at").order("id").range(from, from + size - 1);
+    const { data, error } = await (scope ? query.eq(scope.column, scope.id) : query);
     if (error) throw new Error(`${table}: ${error.message}`);
     rows.push(...(data as T[]));
     if (data.length < size) return rows;
   }
+}
+
+async function adminIncidentRisk(cityIds: readonly string[]): Promise<Map<string, IncidentRiskResult>> {
+  const cities = [...new Set(cityIds)];
+  const risks = new Map<string, IncidentRiskResult>();
+  const batchSize = 8;
+  for (let index = 0; index < cities.length; index += batchSize) {
+    const batch = await Promise.all(cities.slice(index, index + batchSize).map((cityId) => getCityRiskAssessment(cityId, now(cityId))));
+    for (const city of batch) for (const incident of [...city.active, ...city.closed]) risks.set(incident.incidentId, incident);
+  }
+  return risks;
+}
+
+function adminRiskOrder(incidentId: string, risks: ReadonlyMap<string, IncidentRiskResult>) {
+  const risk = risks.get(incidentId);
+  return { incidentId, score: risk?.score ?? null, coveragePercent: risk?.coveragePercent ?? 0 };
 }
 
 adminRouter.get(
@@ -540,10 +562,14 @@ adminRouter.get(
     const [cities, agencies, incidents, reports] = await Promise.all([
       fetchAll<SituationInput["cities"][number]>("cities", "id, city_code, name_he, center_lat, center_lng"),
       fetchAll<SituationInput["agencies"][number]>("agencies", "id, agency_code, name_he, category, active"),
-      fetchAll<SituationInput["incidents"][number]>("incidents", "id, city_id, risk_score, status, created_at, resolved_at"),
+      fetchAll<Omit<SituationInput["incidents"][number], "risk_band">>("incidents", "id, city_id, status, created_at, resolved_at"),
       fetchAll<SituationInput["reports"][number]>("reports", "agency_id, incident_id, created_at"),
     ]);
-    res.json(buildSituation({ cities, agencies, incidents, reports }));
+    const risks = await adminIncidentRisk(incidents.filter((incident) => incident.status !== "RESOLVED").map((incident) => incident.city_id));
+    res.set("Cache-Control", "no-store");
+    res.json(buildSituation({ cities, agencies, reports, incidents: incidents.map((incident) => ({
+      ...incident, risk_band: risks.get(incident.id)?.band ?? null,
+    })) }));
   }),
 );
 
@@ -556,19 +582,29 @@ adminRouter.get(
   "/admin/incidents",
   asyncRoute(async (req, res) => {
     const { cityId, agencyId } = validate(IncidentQuery, req.query);
-    let query = db().from("incidents").select("id, city_id, title_he, risk_score, status, created_at, cities(name_he)");
-    if (cityId) query = query.eq("city_id", cityId);
+    const columns = "id, city_id, title_he, status, created_at, cities(name_he)";
+    type IncidentRow = Omit<AdminIncidentRow, "city_name_he" | "risk_score" | "risk_band"> & { cities: { name_he: string } | null };
+    let rows: IncidentRow[];
+    let risks: Map<string, IncidentRiskResult>;
     if (agencyId) {
-      const own = must(await db().from("reports").select("incident_id").eq("agency_id", agencyId).not("incident_id", "is", null), "agency reports") as { incident_id: string }[];
-      const ids = [...new Set(own.map((r) => r.incident_id))].slice(0, 200);
-      if (ids.length === 0) {
+      const reports = await fetchAll<{ incident_id: string | null; city_id: string }>("reports", "incident_id, city_id", { column: "agency_id", id: agencyId });
+      const citiesByIncident = new Map(reports.flatMap((report) => report.incident_id ? [[report.incident_id, report.city_id] as const] : []));
+      if (citiesByIncident.size === 0) {
         res.json([]);
         return;
       }
-      query = query.in("id", ids);
+      risks = await adminIncidentRisk([...citiesByIncident.values()]);
+      const ids = [...citiesByIncident.keys()].sort((a, b) => compareRisk(adminRiskOrder(a, risks), adminRiskOrder(b, risks))).slice(0, 200);
+      rows = must(await db().from("incidents").select(columns).in("id", ids), "admin incidents") as unknown as IncidentRow[];
+    } else {
+      rows = await fetchAll<IncidentRow>("incidents", columns, { column: "city_id", id: cityId! });
+      risks = await adminIncidentRisk(rows.map((row) => row.city_id));
     }
-    const rows = must(await query.order("risk_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(200), "admin incidents") as unknown as (Omit<AdminIncidentRow, "city_name_he"> & { cities: { name_he: string } | null })[];
-    const body: AdminIncidentRow[] = rows.map(({ cities, ...r }) => ({ ...r, city_name_he: cities?.name_he ?? "" }));
+    rows.sort((a, b) => compareRisk(adminRiskOrder(a.id, risks), adminRiskOrder(b.id, risks)));
+    const body: AdminIncidentRow[] = rows.slice(0, 200).map(({ cities, ...row }) => ({ ...row, city_name_he: cities?.name_he ?? "",
+      risk_score: risks.get(row.id)?.score ?? null, risk_band: risks.get(row.id)?.band ?? null,
+    }));
+    res.set("Cache-Control", "no-store");
     res.json(body);
   }),
 );
@@ -618,14 +654,16 @@ adminRouter.get(
   "/admin/services",
   asyncRoute(async (_req, res) => {
     const catalog = await loadCatalog();
-    const [open, cities] = await Promise.all([
-      db().from("incidents").select("affected_service_keys").neq("status", "RESOLVED").limit(1000),
-      db().from("cities").select("*", { count: "exact", head: true }),
-    ]);
-    const rows = must(open, "open incidents") as { affected_service_keys: string[] }[];
+    const cities = await fetchAll<{ id: string }>("cities", "id");
+    const risks = await adminIncidentRisk(cities.map((city) => city.id));
+    const counts = new Map<string, number>();
+    for (const risk of risks.values()) {
+      if (risk.status === "RESOLVED") continue;
+      for (const key of directRiskServiceKeys(risk)) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     const body: AdminServices = {
-      services: catalog.map((s) => ({ ...s, open_incidents: rows.filter((r) => r.affected_service_keys.includes(s.key)).length })),
-      city_count: cities.count ?? 0,
+      services: catalog.map((s) => ({ ...s, open_incidents: counts.get(s.key) ?? 0 })),
+      city_count: cities.length,
     };
     res.json(body);
   }),
